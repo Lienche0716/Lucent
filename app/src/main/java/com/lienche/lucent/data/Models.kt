@@ -1,0 +1,114 @@
+package com.lienche.lucent.data
+
+import com.lienche.lucent.BuildConfig
+import com.lienche.lucent.ui.theme.ThemeMode
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class MediaType {
+    VIDEO,
+    IMAGE_SET,
+}
+
+@Serializable
+data class DouyinMedia(
+    val awemeId: String,
+    val originalUrl: String,
+    val resolvedUrl: String,
+    val type: MediaType,
+    val title: String,
+    val safeFileName: String,
+    val authorName: String = "",
+    val authorAvatarUrl: String = "",
+    val coverUrl: String = "",
+    val videoUrl: String = "",
+    val backupVideoUrls: List<String> = emptyList(),
+    val imageUrls: List<String> = emptyList(),
+    val musicTitle: String = "",
+    val musicUrl: String = "",
+    val durationMs: Long = 0L,
+    val width: Int = 0,
+    val height: Int = 0,
+    val likeCount: Long = 0L,
+    val commentCount: Long = 0L,
+    val shareCount: Long = 0L,
+    val userAgent: String = "",
+    val engineUsed: String = "直连引擎",
+    val parsedAtMillis: Long = System.currentTimeMillis(),
+) {
+    val resolutionLabel: String
+        get() = when {
+            width > 0 && height > 0 -> "${minOf(width, height)}p · ${width}×${height}"
+            else -> if (type == MediaType.VIDEO) "高清无水印" else "${imageUrls.size} 张无水印原图"
+        }
+
+    val durationLabel: String
+        get() {
+            if (durationMs <= 0L) return ""
+            val totalSec = (durationMs / 1000L).toInt()
+            val m = totalSec / 60
+            val s = totalSec % 60
+            return "%d:%02d".format(m, s)
+        }
+}
+
+@Serializable
+data class HistoryRecord(
+    val media: DouyinMedia,
+    val savedToGallery: Boolean = false,
+    val savedPathHint: String = "",
+    val savedAtMillis: Long = 0L,
+)
+
+@Serializable
+data class AppSettings(
+    val themeModeName: String = ThemeMode.DARK.name,
+    val autoClipboardDetect: Boolean = true,
+    val preferHdStream: Boolean = true,
+    val enableFallbackApis: Boolean = true,
+    val chromaticDispersion: Boolean = true,
+    val refractionStrength: Float = 1.0f,
+    val githubOwner: String = BuildConfig.GITHUB_OWNER,
+    val githubRepo: String = BuildConfig.GITHUB_REPO,
+    val autoCheckUpdates: Boolean = true,
+    val useGithubMirror: Boolean = false,
+    val githubMirrorPrefix: String = "https://ghfast.top/",
+) {
+    val themeMode: ThemeMode
+        get() = ThemeMode.entries.firstOrNull { it.name == themeModeName } ?: ThemeMode.DARK
+}
+
+@Serializable
+data class GitHubReleaseInfo(
+    val tagName: String,
+    val versionName: String,
+    val releaseTitle: String,
+    val changelog: String,
+    val apkDownloadUrl: String,
+    val apkFileName: String,
+    val apkSizeBytes: Long,
+    val publishedAt: String,
+    val htmlUrl: String,
+)
+
+fun formatCompactCount(count: Long): String {
+    return when {
+        count >= 100_000_000L -> String.format("%.1f亿", count / 100_000_000.0)
+        count >= 10_000L -> String.format("%.1fw", count / 10_000.0)
+        count >= 1_000L -> String.format("%.1fk", count / 1_000.0)
+        else -> count.toString()
+    }
+}
+
+fun formatFileSize(bytes: Long): String {
+    if (bytes <= 0L) return "未知大小"
+    val kb = 1024.0
+    val mb = kb * 1024.0
+    val gb = mb * 1024.0
+    return when {
+        bytes >= gb -> String.format("%.2f GB", bytes / gb)
+        bytes >= mb -> String.format("%.1f MB", bytes / mb)
+        bytes >= kb -> String.format("%.0f KB", bytes / kb)
+        else -> "$bytes B"
+    }
+}

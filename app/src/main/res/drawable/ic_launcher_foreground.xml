@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Translucent Liquid Glass Droplet / Prism Lens -->
+    <path
+        android:pathData="M54,24 C64,37 76,49 76,62 C76,74.15 66.15,84 54,84 C41.85,84 32,74.15 32,62 C32,49 44,37 54,24 Z"
+        android:strokeWidth="1.8"
+        android:strokeColor="#CCFFFFFF">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="74"
+                android:endY="82"
+                android:startX="34"
+                android:startY="28"
+                android:type="linear">
+                <item android:color="#88FFFFFF" android:offset="0.0" />
+                <item android:color="#4482E9FF" android:offset="0.48" />
+                <item android:color="#55C29BFF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Specular curved highlight inside droplet -->
+    <path
+        android:pathData="M43,53 C43,45 48,37 53,31 C49,40 48,47 48,55 C48,60 44,59 43,53 Z"
+        android:fillColor="#99FFFFFF" />
+
+    <!-- Play triangle / crystal core -->
+    <path
+        android:pathData="M49,54.5 L49,69.5 L62.5,62 Z"
+        android:fillColor="#F5FFFFFF" />
+</vector>
