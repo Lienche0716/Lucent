@@ -13,11 +13,15 @@ import com.lienche.lucent.data.GitHubUpdateManager
 import com.lienche.lucent.data.HistoryRecord
 import com.lienche.lucent.data.LocalStore
 import com.lienche.lucent.data.MediaGalleryDownloader
+import com.lienche.lucent.data.MediaPlatform
 import com.lienche.lucent.data.MediaType
 import com.lienche.lucent.data.SavedMediaResult
+import com.lienche.lucent.data.UnifiedMediaParser
 import com.lienche.lucent.data.UpdateCheckResult
 import com.lienche.lucent.data.WebViewFallbackExtractor
+import com.lienche.lucent.data.XiaohongshuParser
 import com.lienche.lucent.ui.theme.ThemeMode
+import com.lienche.lucent.ui.theme.WallpaperStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -30,7 +34,7 @@ import java.io.File
 
 sealed class ParseUiState {
     data object Idle : ParseUiState()
-    data object Parsing : ParseUiState()
+    data class Parsing(val platformHint: MediaPlatform?) : ParseUiState()
     data class Success(val media: DouyinMedia) : ParseUiState()
     data class Error(val message: String) : ParseUiState()
 }
@@ -45,7 +49,7 @@ sealed class DownloadUiState {
 sealed class UpdateUiState {
     data object Idle : UpdateUiState()
     data object Checking : UpdateUiState()
-    data class UpToDate(val latestTag: String?) : UpdateUiState()
+    data class UpToDate(val latestTag: String?, val channel: String) : UpdateUiState()
     data class Available(val release: GitHubReleaseInfo) : UpdateUiState()
     data class Downloading(val release: GitHubReleaseInfo, val progress: DownloadProgress) : UpdateUiState()
     data class ReadyToInstall(val release: GitHubReleaseInfo, val apkFile: File) : UpdateUiState()
@@ -56,6 +60,7 @@ data class LucentUiState(
     val selectedTab: Int = 0,
     val inputText: String = "",
     val clipboardSuggestion: String? = null,
+    val clipboardPlatform: MediaPlatform? = null,
     val parseState: ParseUiState = ParseUiState.Idle,
     val downloadState: DownloadUiState = DownloadUiState.Idle,
     val history: List<HistoryRecord> = emptyList(),
@@ -78,8 +83,13 @@ data class LucentUiState(
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val store = LocalStore(application)
     private val webViewExtractor = WebViewFallbackExtractor(application)
-    private val parser = DouyinParser(
-        webViewExtractor = { url, ua -> webViewExtractor.extractRouterData(url, ua) },
+    private val parser = UnifiedMediaParser(
+        douyinParser = DouyinParser(
+            webViewExtractor = { url, ua -> webViewExtractor.extractRouterData(url, ua) },
+        ),
+        xiaohongshuParser = XiaohongshuParser(
+            webViewExtractor = { url, ua -> webViewExtractor.extractInitialState(url, ua) },
+        ),
     )
     private val downloader = MediaGalleryDownloader(application)
     val updateManager = GitHubUpdateManager(application)
@@ -87,7 +97,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(
         LucentUiState(
             history = store.loadHistory(),
-            settings = store.loadSettings(),
+            settings = migrateLegacyMirror(store.loadSettings()),
         ),
     )
     val uiState: StateFlow<LucentUiState> = _uiState.asStateFlow()
@@ -102,6 +112,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_uiState.value.settings.autoCheckUpdates) {
             checkForUpdates(silent = true)
         }
+    }
+
+    private fun migrateLegacyMirror(settings: AppSettings): AppSettings {
+        if (settings.githubMirrorPrefix.contains("ghfast.top")) {
+            val fixed = settings.copy(
+                useGithubMirror = true,
+                githubMirrorPrefix = "https://gh-proxy.com/",
+            )
+            store.saveSettings(fixed)
+            return fixed
+        }
+        return settings
     }
 
     fun selectTab(index: Int) {
@@ -128,14 +150,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val settings = _uiState.value.settings
         if (!settings.autoClipboardDetect) return
         if (clipText.isNullOrBlank()) return
-        if (!parser.containsDouyinLink(clipText)) return
+        val detected = parser.detectPlatform(clipText) ?: return
         if (clipText == lastDismissedClipboard || clipText == _uiState.value.inputText) return
-        _uiState.update { it.copy(clipboardSuggestion = clipText) }
+        _uiState.update {
+            it.copy(
+                clipboardSuggestion = clipText,
+                clipboardPlatform = detected,
+            )
+        }
     }
 
     fun dismissClipboardSuggestion() {
         lastDismissedClipboard = _uiState.value.clipboardSuggestion
-        _uiState.update { it.copy(clipboardSuggestion = null) }
+        _uiState.update { it.copy(clipboardSuggestion = null, clipboardPlatform = null) }
     }
 
     fun acceptClipboardSuggestion() {
@@ -146,6 +173,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 selectedTab = 0,
                 inputText = clip,
                 clipboardSuggestion = null,
+                clipboardPlatform = null,
             )
         }
         parseCurrentInput()
@@ -158,6 +186,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 selectedTab = 0,
                 inputText = sharedText,
                 clipboardSuggestion = null,
+                clipboardPlatform = null,
             )
         }
         parseCurrentInput()
@@ -166,16 +195,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun parseCurrentInput() {
         val raw = _uiState.value.inputText.trim()
         if (raw.isEmpty()) {
-            showToast("请先粘贴抖音分享口令或视频链接")
+            showToast("请先粘贴抖音或小红书分享链接")
             return
         }
         parseJob?.cancel()
         downloadJob?.cancel()
 
         val settings = _uiState.value.settings
+        val platformHint = parser.detectPlatform(raw)
         _uiState.update {
             it.copy(
-                parseState = ParseUiState.Parsing,
+                parseState = ParseUiState.Parsing(platformHint),
                 downloadState = DownloadUiState.Idle,
             )
         }
@@ -199,11 +229,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
-    }
-
-    fun saveCurrentMediaToGallery() {
-        val media = (_uiState.value.parseState as? ParseUiState.Success)?.media ?: return
-        saveMediaToGallery(media)
     }
 
     fun saveMediaToGallery(media: DouyinMedia) {
@@ -247,13 +272,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(downloadState = DownloadUiState.Idle) }
     }
 
-    fun saveSingleImageToGallery(imageUrl: String, fileBaseName: String, userAgent: String) {
+    fun saveSingleImageToGallery(
+        imageUrl: String,
+        fileBaseName: String,
+        media: DouyinMedia,
+        backupUrl: String? = null,
+    ) {
         viewModelScope.launch {
             try {
-                downloader.saveImageToGallery(imageUrl, fileBaseName, userAgent)
+                downloader.saveImageToGallery(
+                    imageUrl = imageUrl,
+                    fileBaseName = fileBaseName,
+                    userAgent = media.userAgent.ifBlank { DouyinParser.randomMobileUserAgent() },
+                    referer = media.platform.referer,
+                    backupUrl = backupUrl,
+                )
                 showToast("无水印原图已保存到系统相册")
             } catch (e: Exception) {
                 showToast("图片保存失败：${e.message ?: "未知错误"}")
+            }
+        }
+    }
+
+    fun saveLivePhotosToGallery(media: DouyinMedia) {
+        val liveUrls = media.livePhotoVideoUrls.filter { it.isNotBlank() }
+        if (liveUrls.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                liveUrls.forEachIndexed { idx, url ->
+                    val tempMedia = media.copy(
+                        type = MediaType.VIDEO,
+                        videoUrl = url,
+                        backupVideoUrls = emptyList(),
+                        safeFileName = "${media.safeFileName}_live_${idx + 1}",
+                    )
+                    downloader.saveVideoToGallery(tempMedia) {}
+                }
+                showToast("已保存 ${liveUrls.size} 条实况动态视频到相册")
+            } catch (e: Exception) {
+                showToast("实况保存失败：${e.message ?: "未知错误"}")
             }
         }
     }
@@ -299,17 +356,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setThemeMode(mode: ThemeMode) {
-        updateSettings { it.copy(themeModeName = mode.name) }
+        updateSettings {
+            val nextWallpaper = when (mode) {
+                ThemeMode.LIGHT -> WallpaperStyle.PORCELAIN_MIST.name
+                ThemeMode.DARK -> if (it.wallpaperStyle.isLightPalette) WallpaperStyle.ABYSSAL_SILK.name else it.wallpaperStyleName
+                ThemeMode.SYSTEM -> it.wallpaperStyleName
+            }
+            it.copy(themeModeName = mode.name, wallpaperStyleName = nextWallpaper)
+        }
     }
 
-    // --- Online Auto-Update via GitHub Releases ---
+    fun setWallpaperStyle(style: WallpaperStyle) {
+        updateSettings {
+            val nextTheme = if (style.isLightPalette) ThemeMode.LIGHT.name else ThemeMode.DARK.name
+            it.copy(wallpaperStyleName = style.name, themeModeName = nextTheme)
+        }
+    }
+
+    // --- Multi-Route Online Auto-Update ---
 
     fun checkForUpdates(silent: Boolean = false) {
         val settings = _uiState.value.settings
         _uiState.update { it.copy(updateState = UpdateUiState.Checking) }
 
         viewModelScope.launch {
-            when (val res = updateManager.checkForUpdate(settings.githubOwner, settings.githubRepo, BuildConfig.VERSION_NAME)) {
+            when (
+                val res = updateManager.checkForUpdate(
+                    owner = settings.githubOwner,
+                    repo = settings.githubRepo,
+                    currentVersion = BuildConfig.VERSION_NAME,
+                    preferMirror = settings.useGithubMirror,
+                )
+            ) {
                 is UpdateCheckResult.UpdateAvailable -> {
                     _uiState.update {
                         it.copy(
@@ -319,9 +397,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 is UpdateCheckResult.UpToDate -> {
-                    _uiState.update { it.copy(updateState = UpdateUiState.UpToDate(res.latestTag)) }
+                    _uiState.update {
+                        it.copy(updateState = UpdateUiState.UpToDate(res.latestTag, res.channel))
+                    }
                     if (!silent) {
-                        showToast("当前已是最新版本 v${BuildConfig.VERSION_NAME}")
+                        showToast("已是最新版本 v${BuildConfig.VERSION_NAME}（${res.channel}）")
                     }
                 }
                 is UpdateCheckResult.Error -> {
@@ -350,7 +430,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 updateState = UpdateUiState.Downloading(
                     release = release,
-                    progress = DownloadProgress(statusText = "正在连接 GitHub Release..."),
+                    progress = DownloadProgress(statusText = "正在连接加速下载节点..."),
                 ),
             )
         }

@@ -8,10 +8,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -39,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.lienche.lucent.data.HistoryRecord
+import com.lienche.lucent.data.MediaPlatform
 import com.lienche.lucent.data.MediaType
 import com.lienche.lucent.ui.glass.LiquidGlassCard
 import com.lienche.lucent.ui.glass.LiquidGlassChip
@@ -105,7 +104,7 @@ fun HistoryScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(bottom = 120.dp),
+                    .padding(bottom = 128.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 LiquidGlassCard(
@@ -139,7 +138,7 @@ fun HistoryScreen(
                             color = colors.textPrimary,
                         )
                         Text(
-                            text = "你在首页解析过的无水印视频与图文将自动沉淀在这里，方便随时回看或再次保存到相册",
+                            text = "你在首页解析过的抖音与小红书无水印作品将自动沉淀在这里，方便随时回看或再次保存到相册",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary,
                         )
@@ -149,7 +148,7 @@ fun HistoryScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 120.dp),
+                contentPadding = PaddingValues(bottom = 128.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(records, key = { it.media.awemeId }) { record ->
@@ -175,13 +174,14 @@ private fun HistoryGlassRow(
     val colors = LocalLucentColors.current
     val media = record.media
     val timeText = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(media.parsedAtMillis))
+    val platformAccent = if (media.platform == MediaPlatform.XIAOHONGSHU) colors.accentRose else colors.accentCyan
 
     LiquidGlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
         cornerRadius = 24.dp,
-        blurRadius = 16.dp,
+        blurRadius = 10.dp,
     ) {
         Row(
             modifier = Modifier
@@ -251,8 +251,20 @@ private fun HistoryGlassRow(
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(platformAccent.copy(alpha = 0.16f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            text = media.platform.displayName,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = platformAccent,
+                        )
+                    }
                     if (record.savedToGallery) {
                         Row(
                             modifier = Modifier
@@ -279,13 +291,13 @@ private fun HistoryGlassRow(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
-                                .background(colors.accentCyan.copy(alpha = 0.14f))
+                                .background(Color.White.copy(alpha = 0.10f))
                                 .padding(horizontal = 8.dp, vertical = 3.dp),
                         ) {
                             Text(
-                                text = if (media.type == MediaType.VIDEO) "高清视频" else "${media.imageUrls.size}P 图文",
+                                text = if (media.type == MediaType.VIDEO) "视频" else "${media.imageUrls.size}P 图文",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = colors.accentCyan,
+                                color = colors.textSecondary,
                             )
                         }
                     }
@@ -300,14 +312,14 @@ private fun HistoryGlassRow(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(colors.accentCyan.copy(alpha = 0.18f))
+                        .background(platformAccent.copy(alpha = 0.18f))
                         .clickable(onClick = onDownload),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Download,
                         contentDescription = "存相册",
-                        tint = colors.accentCyan,
+                        tint = platformAccent,
                         modifier = Modifier.size(18.dp),
                     )
                 }

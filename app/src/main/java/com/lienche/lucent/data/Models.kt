@@ -2,7 +2,14 @@ package com.lienche.lucent.data
 
 import com.lienche.lucent.BuildConfig
 import com.lienche.lucent.ui.theme.ThemeMode
+import com.lienche.lucent.ui.theme.WallpaperStyle
 import kotlinx.serialization.Serializable
+
+@Serializable
+enum class MediaPlatform(val displayName: String, val referer: String) {
+    DOUYIN("抖音", "https://www.douyin.com/"),
+    XIAOHONGSHU("小红书", "https://www.xiaohongshu.com/"),
+}
 
 @Serializable
 enum class MediaType {
@@ -18,12 +25,15 @@ data class DouyinMedia(
     val type: MediaType,
     val title: String,
     val safeFileName: String,
+    val platform: MediaPlatform = MediaPlatform.DOUYIN,
     val authorName: String = "",
     val authorAvatarUrl: String = "",
     val coverUrl: String = "",
     val videoUrl: String = "",
     val backupVideoUrls: List<String> = emptyList(),
     val imageUrls: List<String> = emptyList(),
+    val backupImageUrls: List<String> = emptyList(),
+    val livePhotoVideoUrls: List<String> = emptyList(),
     val musicTitle: String = "",
     val musicUrl: String = "",
     val durationMs: Long = 0L,
@@ -63,6 +73,7 @@ data class HistoryRecord(
 @Serializable
 data class AppSettings(
     val themeModeName: String = ThemeMode.DARK.name,
+    val wallpaperStyleName: String = WallpaperStyle.ABYSSAL_SILK.name,
     val autoClipboardDetect: Boolean = true,
     val preferHdStream: Boolean = true,
     val enableFallbackApis: Boolean = true,
@@ -71,11 +82,14 @@ data class AppSettings(
     val githubOwner: String = BuildConfig.GITHUB_OWNER,
     val githubRepo: String = BuildConfig.GITHUB_REPO,
     val autoCheckUpdates: Boolean = true,
-    val useGithubMirror: Boolean = false,
-    val githubMirrorPrefix: String = "https://ghfast.top/",
+    val useGithubMirror: Boolean = true,
+    val githubMirrorPrefix: String = "https://gh-proxy.com/",
 ) {
     val themeMode: ThemeMode
         get() = ThemeMode.entries.firstOrNull { it.name == themeModeName } ?: ThemeMode.DARK
+
+    val wallpaperStyle: WallpaperStyle
+        get() = WallpaperStyle.entries.firstOrNull { it.name == wallpaperStyleName } ?: WallpaperStyle.ABYSSAL_SILK
 }
 
 @Serializable
@@ -89,6 +103,7 @@ data class GitHubReleaseInfo(
     val apkSizeBytes: Long,
     val publishedAt: String,
     val htmlUrl: String,
+    val sourceChannel: String = "GitHub",
 )
 
 fun formatCompactCount(count: Long): String {

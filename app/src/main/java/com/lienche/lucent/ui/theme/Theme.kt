@@ -15,14 +15,31 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
+enum class WallpaperStyle(
+    val label: String,
+    val subtitle: String,
+    val isLightPalette: Boolean,
+) {
+    ABYSSAL_SILK("深海丝绸", "钛蓝墨韵 · 液态暗调", false),
+    PORCELAIN_MIST("晨雾梨白", "通透冰川 · 极简亮色", true),
+    MOLTEN_AMBER("暮光琥珀", "暗金玄石 · 温暖氛围", false),
+    ALPINE_GLASS("苍穹翡翠", "冰川碧影 · 清冽质感", false),
+}
+
+enum class ThemeMode(val label: String) {
+    SYSTEM("跟随系统"),
+    DARK("深色"),
+    LIGHT("浅色"),
+}
+
 @Immutable
 data class LucentColors(
     val isDark: Boolean,
     val backgroundBase: Color,
-    val auroraOrb1: Color,
-    val auroraOrb2: Color,
-    val auroraOrb3: Color,
-    val auroraOrb4: Color,
+    val silkBase: Color,
+    val silkMid: Color,
+    val silkRibbon: Color,
+    val silkHighlight: Color,
     val glassSurface: Color,
     val glassSurfaceElevated: Color,
     val glassInputFill: Color,
@@ -36,59 +53,102 @@ data class LucentColors(
     val accentRose: Color,
     val accentEmerald: Color,
     val dangerRed: Color,
-    val pillActiveFill: Color,
     val shadowColor: Color,
 )
 
-val DarkLucentColors = LucentColors(
+private val AbyssalSilkColors = LucentColors(
     isDark = true,
-    backgroundBase = Color(0xFF060913),
-    auroraOrb1 = Color(0xFF22A7F0),   // Luminous Glacier Cyan
-    auroraOrb2 = Color(0xFF7B4DFF),   // Deep Opal Violet
-    auroraOrb3 = Color(0xFFFF4D8D),   // Douyin Rose Prism
-    auroraOrb4 = Color(0xFF00E5B8),   // Aurora Mint
-    glassSurface = Color(0x22FFFFFF),
-    glassSurfaceElevated = Color(0x30FFFFFF),
-    glassInputFill = Color(0x1C091022),
-    glassRimTop = Color(0x99FFFFFF),
-    glassRimBottom = Color(0x28FFFFFF),
-    textPrimary = Color(0xFFF7FAFF),
-    textSecondary = Color(0xCCDCE6F8),
-    textMuted = Color(0x88A8B8D8),
-    accentCyan = Color(0xFF56E1FF),
-    accentViolet = Color(0xFFA48BFF),
-    accentRose = Color(0xFFFF6BA3),
-    accentEmerald = Color(0xFF47F0B2),
+    backgroundBase = Color(0xFF050811),
+    silkBase = Color(0xFF060B16),
+    silkMid = Color(0xFF142748),
+    silkRibbon = Color(0xFF2F5E94),
+    silkHighlight = Color(0xFFD6E9FF),
+    glassSurface = Color(0x400A0F1C),
+    glassSurfaceElevated = Color(0x52101726),
+    glassInputFill = Color(0x40060A14),
+    glassRimTop = Color(0xD8FFFFFF),
+    glassRimBottom = Color(0x30FFFFFF),
+    textPrimary = Color(0xFFF6F9FF),
+    textSecondary = Color(0xCCD4DFEE),
+    textMuted = Color(0x889AA9C2),
+    accentCyan = Color(0xFF64D2FF),
+    accentViolet = Color(0xFF9F9BFF),
+    accentRose = Color(0xFFFF5E84),
+    accentEmerald = Color(0xFF34D399),
     dangerRed = Color(0xFFFF6B7A),
-    pillActiveFill = Color(0x36FFFFFF),
-    shadowColor = Color(0x66000000),
+    shadowColor = Color(0x78000000),
 )
 
-val LightLucentColors = LucentColors(
+private val PorcelainMistColors = LucentColors(
     isDark = false,
-    backgroundBase = Color(0xFFEAF2FA),
-    auroraOrb1 = Color(0xFF6DD5FA),   // Morning Sky Blue
-    auroraOrb2 = Color(0xFFB39DFF),   // Soft Lavender Glass
-    auroraOrb3 = Color(0xFFFF9EC4),   // Rose Silk
-    auroraOrb4 = Color(0xFF7CF2D4),   // Mint Glacier
-    glassSurface = Color(0x66FFFFFF),
-    glassSurfaceElevated = Color(0x85FFFFFF),
-    glassInputFill = Color(0x55FFFFFF),
-    glassRimTop = Color(0xE6FFFFFF),
-    glassRimBottom = Color(0x66FFFFFF),
-    textPrimary = Color(0xFF0D172A),
-    textSecondary = Color(0xCC283A5A),
-    textMuted = Color(0x99576B8F),
-    accentCyan = Color(0xFF0088CC),
-    accentViolet = Color(0xFF6344E5),
-    accentRose = Color(0xFFE03477),
-    accentEmerald = Color(0xFF00A676),
+    backgroundBase = Color(0xFFF2F5FA),
+    silkBase = Color(0xFFE7EEF7),
+    silkMid = Color(0xFFC3D7F2),
+    silkRibbon = Color(0xFF8CB4EA),
+    silkHighlight = Color(0xFFFFFFFF),
+    glassSurface = Color(0x52FFFFFF),
+    glassSurfaceElevated = Color(0x6EFFFFFF),
+    glassInputFill = Color(0x5CFFFFFF),
+    glassRimTop = Color(0xF5FFFFFF),
+    glassRimBottom = Color(0x78FFFFFF),
+    textPrimary = Color(0xFF0C1524),
+    textSecondary = Color(0xCC30425E),
+    textMuted = Color(0x99627491),
+    accentCyan = Color(0xFF007AFF),
+    accentViolet = Color(0xFF5E5CE6),
+    accentRose = Color(0xFFE63963),
+    accentEmerald = Color(0xFF0A9D6B),
     dangerRed = Color(0xFFD93848),
-    pillActiveFill = Color(0x99FFFFFF),
-    shadowColor = Color(0x220D1A33),
+    shadowColor = Color(0x220D1B2A),
 )
 
-val LocalLucentColors = staticCompositionLocalOf { DarkLucentColors }
+private val MoltenAmberColors = LucentColors(
+    isDark = true,
+    backgroundBase = Color(0xFF0C0907),
+    silkBase = Color(0xFF100B08),
+    silkMid = Color(0xFF3B2416),
+    silkRibbon = Color(0xFF8A5229),
+    silkHighlight = Color(0xFFFFDFB8),
+    glassSurface = Color(0x42140E0A),
+    glassSurfaceElevated = Color(0x541C140F),
+    glassInputFill = Color(0x420B0806),
+    glassRimTop = Color(0xD8FFF3E2),
+    glassRimBottom = Color(0x30FFE2C2),
+    textPrimary = Color(0xFFFCF7F0),
+    textSecondary = Color(0xCCE3D3C0),
+    textMuted = Color(0x88AD9982),
+    accentCyan = Color(0xFFFFB454),
+    accentViolet = Color(0xFFE88D67),
+    accentRose = Color(0xFFFF6B7A),
+    accentEmerald = Color(0xFF4ADE99),
+    dangerRed = Color(0xFFFF6B7A),
+    shadowColor = Color(0x78000000),
+)
+
+private val AlpineGlassColors = LucentColors(
+    isDark = true,
+    backgroundBase = Color(0xFF050F12),
+    silkBase = Color(0xFF061317),
+    silkMid = Color(0xFF0E3840),
+    silkRibbon = Color(0xFF24757B),
+    silkHighlight = Color(0xFFC9FAF3),
+    glassSurface = Color(0x4007151A),
+    glassSurfaceElevated = Color(0x520C1F26),
+    glassInputFill = Color(0x40040E12),
+    glassRimTop = Color(0xD8E8FFFC),
+    glassRimBottom = Color(0x30A6F5EA),
+    textPrimary = Color(0xFFF3FDFC),
+    textSecondary = Color(0xCCC4E3E0),
+    textMuted = Color(0x8884ACA8),
+    accentCyan = Color(0xFF4AE8D2),
+    accentViolet = Color(0xFF7BC8FF),
+    accentRose = Color(0xFFFF6E92),
+    accentEmerald = Color(0xFF4ADE80),
+    dangerRed = Color(0xFFFF6B7A),
+    shadowColor = Color(0x78000000),
+)
+
+val LocalLucentColors = staticCompositionLocalOf { AbyssalSilkColors }
 
 private val LucentTypography = Typography(
     displaySmall = TextStyle(
@@ -96,27 +156,28 @@ private val LucentTypography = Typography(
         fontWeight = FontWeight.Bold,
         fontSize = 30.sp,
         lineHeight = 36.sp,
-        letterSpacing = (-0.6).sp,
+        letterSpacing = (-0.7).sp,
     ),
     headlineMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = (-0.3).sp,
+        fontSize = 23.sp,
+        lineHeight = 29.sp,
+        letterSpacing = (-0.4).sp,
     ),
     titleLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 18.sp,
         lineHeight = 24.sp,
-        letterSpacing = (-0.2).sp,
+        letterSpacing = (-0.25).sp,
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 15.sp,
         lineHeight = 21.sp,
+        letterSpacing = (-0.1).sp,
     ),
     bodyLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -135,7 +196,6 @@ private val LucentTypography = Typography(
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 18.sp,
-        letterSpacing = 0.1.sp,
     ),
     labelMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -151,24 +211,29 @@ private val LucentTypography = Typography(
     ),
 )
 
-enum class ThemeMode(val label: String) {
-    SYSTEM("跟随系统"),
-    DARK("暗夜极光"),
-    LIGHT("冰川晨光"),
-}
-
 @Composable
 fun LucentTheme(
     themeMode: ThemeMode = ThemeMode.DARK,
+    wallpaperStyle: WallpaperStyle = WallpaperStyle.ABYSSAL_SILK,
     content: @Composable () -> Unit,
 ) {
-    val isDark = when (themeMode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.DARK -> true
-        ThemeMode.LIGHT -> false
+    val systemDark = isSystemInDarkTheme()
+    val effectiveStyle = when (themeMode) {
+        ThemeMode.LIGHT -> WallpaperStyle.PORCELAIN_MIST
+        ThemeMode.DARK -> if (wallpaperStyle.isLightPalette) WallpaperStyle.ABYSSAL_SILK else wallpaperStyle
+        ThemeMode.SYSTEM -> if (!systemDark) WallpaperStyle.PORCELAIN_MIST else {
+            if (wallpaperStyle.isLightPalette) WallpaperStyle.ABYSSAL_SILK else wallpaperStyle
+        }
     }
-    val lucentColors = if (isDark) DarkLucentColors else LightLucentColors
-    val m3Scheme = if (isDark) {
+
+    val lucentColors = when (effectiveStyle) {
+        WallpaperStyle.ABYSSAL_SILK -> AbyssalSilkColors
+        WallpaperStyle.PORCELAIN_MIST -> PorcelainMistColors
+        WallpaperStyle.MOLTEN_AMBER -> MoltenAmberColors
+        WallpaperStyle.ALPINE_GLASS -> AlpineGlassColors
+    }
+
+    val m3Scheme = if (lucentColors.isDark) {
         darkColorScheme(
             primary = lucentColors.accentCyan,
             secondary = lucentColors.accentViolet,

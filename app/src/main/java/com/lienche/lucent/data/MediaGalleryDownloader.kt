@@ -33,8 +33,8 @@ data class SavedMediaResult(
 )
 
 /**
- * Streams watermark-free Douyin videos and high-resolution images directly into the
- * device's system Gallery (Movies/Lucent and Pictures/Lucent) using Android MediaStore.
+ * Streams watermark-free Douyin & Xiaohongshu videos and HD images directly into the
+ * device's system Gallery (Movies/Lucent and Pictures/Lucent) via Android MediaStore.
  */
 class MediaGalleryDownloader(
     private val context: Context,
@@ -60,6 +60,7 @@ class MediaGalleryDownloader(
         }
 
         val ua = media.userAgent.ifBlank { DouyinParser.randomMobileUserAgent() }
+        val referer = media.platform.referer
         var lastError: Exception? = null
 
         for ((idx, candidateUrl) in urls.withIndex()) {
@@ -68,13 +69,14 @@ class MediaGalleryDownloader(
                 onProgress(
                     DownloadProgress(
                         fraction = 0f,
-                        statusText = if (idx == 0) "正在连接高清视频流..." else "切换备用线路 (${idx + 1}/${urls.size})...",
+                        statusText = if (idx == 0) "正在连接高清无水印视频流..." else "切换备用线路 (${idx + 1}/${urls.size})...",
                     ),
                 )
                 return@withContext streamVideoUrlToGallery(
                     videoUrl = candidateUrl,
                     fileBaseName = media.safeFileName,
                     userAgent = ua,
+                    referer = referer,
                     onProgress = onProgress,
                 )
             } catch (e: Exception) {
@@ -89,12 +91,13 @@ class MediaGalleryDownloader(
         videoUrl: String,
         fileBaseName: String,
         userAgent: String,
+        referer: String,
         onProgress: (DownloadProgress) -> Unit,
     ): SavedMediaResult {
         val req = Request.Builder()
             .url(videoUrl)
             .header("User-Agent", userAgent)
-            .header("Referer", "https://www.douyin.com/")
+            .header("Referer", referer)
             .header("Accept", "*/*")
             .get()
             .build()
@@ -215,11 +218,31 @@ class MediaGalleryDownloader(
         imageUrl: String,
         fileBaseName: String,
         userAgent: String = DouyinParser.randomMobileUserAgent(),
+        referer: String = MediaPlatform.DOUYIN.referer,
+        backupUrl: String? = null,
     ): SavedMediaResult = withContext(Dispatchers.IO) {
+        val candidates = listOfNotNull(imageUrl.takeIf { it.isNotBlank() }, backupUrl?.takeIf { it.isNotBlank() }).distinct()
+        var lastErr: Exception? = null
+        for (url in candidates) {
+            try {
+                return@withContext downloadSingleImage(url, fileBaseName, userAgent, referer)
+            } catch (e: Exception) {
+                lastErr = e
+            }
+        }
+        throw lastErr ?: IllegalStateException("图片保存失败")
+    }
+
+    private fun downloadSingleImage(
+        imageUrl: String,
+        fileBaseName: String,
+        userAgent: String,
+        referer: String,
+    ): SavedMediaResult {
         val req = Request.Builder()
             .url(imageUrl)
             .header("User-Agent", userAgent)
-            .header("Referer", "https://www.douyin.com/")
+            .header("Referer", referer)
             .get()
             .build()
 
@@ -256,7 +279,7 @@ class MediaGalleryDownloader(
                     values.clear()
                     values.put(MediaStore.Images.Media.IS_PENDING, 0)
                     resolver.update(uri, values, null, null)
-                    SavedMediaResult(uri = uri, displayLocation = "相册 / Pictures/Lucent/$fileName")
+                    return SavedMediaResult(uri = uri, displayLocation = "相册 / Pictures/Lucent/$fileName")
                 } catch (e: Exception) {
                     runCatching { resolver.delete(uri, null, null) }
                     throw e
@@ -271,7 +294,7 @@ class MediaGalleryDownloader(
                 val file = File(dir, fileName)
                 file.writeBytes(bytes)
                 MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf(mime), null)
-                SavedMediaResult(uri = Uri.fromFile(file), displayLocation = "相册 / Pictures/Lucent/$fileName")
+                return SavedMediaResult(uri = Uri.fromFile(file), displayLocation = "相册 / Pictures/Lucent/$fileName")
             }
         }
     }
@@ -283,6 +306,7 @@ class MediaGalleryDownloader(
         val urls = media.imageUrls
         if (urls.isEmpty()) throw IllegalStateException("没有可保存的无水印图片")
         val ua = media.userAgent.ifBlank { DouyinParser.randomMobileUserAgent() }
+        val referer = media.platform.referer
         var lastUri: Uri = Uri.EMPTY
 
         urls.forEachIndexed { index, url ->
@@ -293,10 +317,13 @@ class MediaGalleryDownloader(
                     statusText = "正在保存第 ${index + 1} / ${urls.size} 张无水印原图...",
                 ),
             )
+            val backup = media.backupImageUrls.getOrNull(index)
             val saved = saveImageToGallery(
                 imageUrl = url,
                 fileBaseName = "${media.safeFileName}_${index + 1}",
                 userAgent = ua,
+                referer = referer,
+                backupUrl = backup,
             )
             lastUri = saved.uri
         }
@@ -304,7 +331,7 @@ class MediaGalleryDownloader(
         onProgress(
             DownloadProgress(
                 fraction = 1f,
-                statusText = "全部 ${urls.size} 张原图已存入相册",
+                statusText = "全部 ${urls.size} 张无水印原图已存入相册",
             ),
         )
         SavedMediaResult(

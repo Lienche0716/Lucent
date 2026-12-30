@@ -48,7 +48,7 @@ import okhttp3.OkHttpClient
 
 /**
  * Floating Liquid Glass HD Video Preview Modal powered by AndroidX Media3 ExoPlayer.
- * Streams the parsed watermark-free video with proper Douyin Referer & User-Agent headers.
+ * Automatically injects platform-specific Referer & User-Agent for both Douyin and Xiaohongshu streams.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -68,7 +68,7 @@ fun VideoPreviewDialog(
         val ua = media.userAgent.ifBlank { DouyinParser.randomMobileUserAgent() }
         val dataSourceFactory = OkHttpDataSource.Factory(okHttp)
             .setUserAgent(ua)
-            .setDefaultRequestProperties(mapOf("Referer" to "https://www.douyin.com/"))
+            .setDefaultRequestProperties(mapOf("Referer" to media.platform.referer))
 
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
@@ -94,13 +94,14 @@ fun VideoPreviewDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xD9050812))
+                .background(Color(0xC0050812))
                 .padding(horizontal = 18.dp, vertical = 32.dp),
             contentAlignment = Alignment.Center,
         ) {
             LiquidGlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 30.dp,
+                usePageBackdrop = true,
             ) {
                 Column(
                     modifier = Modifier
@@ -115,7 +116,7 @@ fun VideoPreviewDialog(
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                             Text(
-                                text = "无水印原画预览",
+                                text = "${media.platform.displayName} · 无水印原画预览",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.textPrimary,
                             )

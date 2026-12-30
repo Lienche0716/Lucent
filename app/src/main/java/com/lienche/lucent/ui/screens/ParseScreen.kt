@@ -2,12 +2,20 @@ package com.lienche.lucent.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -48,6 +56,7 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.ModeComment
+import androidx.compose.material.icons.rounded.MotionPhotosOn
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
@@ -62,6 +71,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -74,6 +84,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.lienche.lucent.BuildConfig
 import com.lienche.lucent.data.DouyinMedia
+import com.lienche.lucent.data.MediaPlatform
 import com.lienche.lucent.data.MediaType
 import com.lienche.lucent.data.formatCompactCount
 import com.lienche.lucent.ui.glass.LiquidGlassButton
@@ -94,6 +105,7 @@ fun ParseScreen(
     onCancelDownload: () -> Unit,
     onSaveCoverImage: (DouyinMedia) -> Unit,
     onSaveSinglePhoto: (String, Int, DouyinMedia) -> Unit,
+    onSaveLivePhotos: (DouyinMedia) -> Unit,
     onCopyDirectUrl: (String) -> Unit,
     onShareUrl: (String) -> Unit,
     onPreviewVideo: (DouyinMedia) -> Unit,
@@ -108,7 +120,7 @@ fun ParseScreen(
             .fillMaxSize()
             .verticalScroll(scrollState)
             .padding(horizontal = 20.dp)
-            .padding(top = 12.dp, bottom = 120.dp),
+            .padding(top = 12.dp, bottom = 128.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         // --- Top Brand Header ---
@@ -134,7 +146,7 @@ fun ParseScreen(
                     )
                 }
                 Text(
-                    text = "抖音无水印极速解析 · 液态玻璃美学",
+                    text = "抖音 · 小红书 无水印原画解析",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
                 )
@@ -152,7 +164,7 @@ fun ParseScreen(
                         modifier = Modifier.size(15.dp),
                     )
                     Text(
-                        text = "新版本",
+                        text = "发现新版",
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.textPrimary,
                     )
@@ -171,16 +183,22 @@ fun ParseScreen(
         // --- Smart Clipboard Detection Banner ---
         AnimatedVisibility(
             visible = !uiState.clipboardSuggestion.isNullOrBlank(),
-            enter = fadeIn() + expandVertically(spring(dampingRatio = Spring.DampingRatioLowBouncy)),
-            exit = fadeOut() + shrinkVertically(),
+            enter = fadeIn(tween(220)) + expandVertically(spring(dampingRatio = 0.78f, stiffness = 360f)),
+            exit = fadeOut(tween(160)) + shrinkVertically(),
         ) {
+            val platformName = uiState.clipboardPlatform?.displayName ?: "视频"
+            val bannerAccent = if (uiState.clipboardPlatform == MediaPlatform.XIAOHONGSHU) {
+                colors.accentRose
+            } else {
+                colors.accentCyan
+            }
             LiquidGlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onAcceptClipboardSuggestion),
                 cornerRadius = 22.dp,
-                accentTint = colors.accentCyan,
-                blurRadius = 16.dp,
+                accentTint = bannerAccent,
+                blurRadius = 8.dp,
             ) {
                 Row(
                     modifier = Modifier
@@ -193,19 +211,19 @@ fun ParseScreen(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(colors.accentCyan.copy(alpha = 0.22f)),
+                            .background(bannerAccent.copy(alpha = 0.22f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = null,
-                            tint = colors.accentCyan,
+                            tint = bannerAccent,
                             modifier = Modifier.size(18.dp),
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "检测到剪贴板中的抖音链接",
+                            text = "检测到剪贴板中的${platformName}链接 · 点击一键解析",
                             style = MaterialTheme.typography.labelLarge,
                             color = colors.textPrimary,
                         )
@@ -231,7 +249,9 @@ fun ParseScreen(
 
         // --- Hero Liquid Glass Link Input Dock ---
         LiquidGlassCard(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize(spring(dampingRatio = 0.82f, stiffness = 380f)),
             cornerRadius = 28.dp,
         ) {
             Column(
@@ -241,23 +261,32 @@ fun ParseScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Link,
-                        contentDescription = null,
-                        tint = colors.accentCyan,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = "粘贴抖音链接或分享口令",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.textPrimary,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Link,
+                            contentDescription = null,
+                            tint = colors.accentCyan,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = "粘贴分享链接或口令",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PlatformMiniTag("抖音", colors.accentCyan)
+                        PlatformMiniTag("小红书", colors.accentRose)
+                    }
                 }
 
-                // Recessed translucent input well
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -265,14 +294,14 @@ fun ParseScreen(
                         .background(colors.glassInputFill)
                         .border(
                             width = 1.dp,
-                            color = colors.glassRimTop.copy(alpha = 0.25f),
+                            color = colors.glassRimTop.copy(alpha = 0.24f),
                             shape = RoundedCornerShape(20.dp),
                         )
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                 ) {
                     if (uiState.inputText.isEmpty()) {
                         Text(
-                            text = "例如：复制打开抖音 https://v.douyin.com/...\n支持无水印视频、高清图文，也支持从抖音直接分享到本应用",
+                            text = "支持抖音（v.douyin.com）与小红书（xhslink.com / xiaohongshu.com）\n自动去除水印，支持高清视频、原图图集与实况",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textMuted,
                         )
@@ -289,7 +318,6 @@ fun ParseScreen(
                     )
                 }
 
-                // Action Buttons Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -341,7 +369,7 @@ fun ParseScreen(
                                 color = colors.textPrimary,
                             )
                             Text(
-                                text = "解析中...",
+                                text = "解析中",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.textPrimary,
                             )
@@ -353,7 +381,7 @@ fun ParseScreen(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = "解析无水印",
+                                text = "立即解析",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.textPrimary,
                             )
@@ -363,10 +391,13 @@ fun ParseScreen(
             }
         }
 
-        // --- Parse Output Area ---
+        // --- Parse Result Showcase with Spring Choreography ---
         AnimatedContent(
             targetState = uiState.parseState,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            transitionSpec = {
+                (fadeIn(tween(260)) + scaleIn(initialScale = 0.97f, animationSpec = spring(0.82f, 360f))) togetherWith
+                    fadeOut(tween(170))
+            },
             label = "parse_result_content",
         ) { state ->
             when (state) {
@@ -374,34 +405,7 @@ fun ParseScreen(
                     WelcomeGuideCard()
                 }
                 is ParseUiState.Parsing -> {
-                    LiquidGlassCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 28.dp,
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 36.dp, horizontal = 24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(34.dp),
-                                strokeWidth = 3.dp,
-                                color = colors.accentCyan,
-                            )
-                            Text(
-                                text = "正在穿透短链并提取无水印原画流...",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colors.textPrimary,
-                            )
-                            Text(
-                                text = "优先使用直连引擎，保障高清与私密安全",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.textMuted,
-                            )
-                        }
-                    }
+                    ParsingGlassSkeletonCard(platformHint = state.platformHint)
                 }
                 is ParseUiState.Error -> {
                     LiquidGlassCard(
@@ -445,12 +449,106 @@ fun ParseScreen(
                         onCancelDownload = onCancelDownload,
                         onSaveCoverImage = { onSaveCoverImage(state.media) },
                         onSaveSinglePhoto = { url, idx -> onSaveSinglePhoto(url, idx, state.media) },
+                        onSaveLivePhotos = { onSaveLivePhotos(state.media) },
                         onCopyDirectUrl = onCopyDirectUrl,
                         onShareUrl = onShareUrl,
                         onPreviewVideo = { onPreviewVideo(state.media) },
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PlatformMiniTag(label: String, accent: Color) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(accent.copy(alpha = 0.16f))
+            .border(0.8.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(50))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = accent,
+        )
+    }
+}
+
+@Composable
+private fun ParsingGlassSkeletonCard(platformHint: MediaPlatform?) {
+    val colors = LocalLucentColors.current
+    val shimmerTransition = rememberInfiniteTransition(label = "glass_shimmer")
+    val shimmerX by shimmerTransition.animateFloat(
+        initialValue = -0.6f,
+        targetValue = 1.6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1250, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "shimmer_x",
+    )
+
+    val shimmerBrush = Brush.linearGradient(
+        colors = listOf(
+            Color.White.copy(alpha = if (colors.isDark) 0.06f else 0.25f),
+            Color.White.copy(alpha = if (colors.isDark) 0.18f else 0.65f),
+            Color.White.copy(alpha = if (colors.isDark) 0.06f else 0.25f),
+        ),
+        start = Offset(shimmerX * 700f, 0f),
+        end = Offset((shimmerX + 0.5f) * 700f, 350f),
+    )
+
+    LiquidGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 28.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(175.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(shimmerBrush),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(30.dp),
+                        strokeWidth = 2.6.dp,
+                        color = colors.accentCyan,
+                    )
+                    Text(
+                        text = "正在解析${platformHint?.displayName ?: "无水印"}原画资源...",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary,
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.72f)
+                    .height(16.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(shimmerBrush),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.48f)
+                    .height(13.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(shimmerBrush),
+            )
         }
     }
 }
@@ -463,14 +561,18 @@ private fun ParsedMediaResultCard(
     onCancelDownload: () -> Unit,
     onSaveCoverImage: () -> Unit,
     onSaveSinglePhoto: (String, Int) -> Unit,
+    onSaveLivePhotos: () -> Unit,
     onCopyDirectUrl: (String) -> Unit,
     onShareUrl: (String) -> Unit,
     onPreviewVideo: () -> Unit,
 ) {
     val colors = LocalLucentColors.current
+    val platformAccent = if (media.platform == MediaPlatform.XIAOHONGSHU) colors.accentRose else colors.accentCyan
 
     LiquidGlassCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(spring(dampingRatio = 0.82f, stiffness = 360f)),
         cornerRadius = 30.dp,
     ) {
         Column(
@@ -479,7 +581,7 @@ private fun ParsedMediaResultCard(
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // --- Cover / Media Visual Hero ---
+            // --- Cover / Photo Carousel Visual Hero ---
             if (media.type == MediaType.VIDEO) {
                 Box(
                     modifier = Modifier
@@ -495,7 +597,6 @@ private fun ParsedMediaResultCard(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
-                    // Subtle gradient vignette
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -509,14 +610,13 @@ private fun ParsedMediaResultCard(
                                 ),
                             ),
                     )
-                    // Center Floating Play Glass Orb
                     Box(
                         modifier = Modifier
                             .size(58.dp)
                             .align(Alignment.Center)
                             .clip(CircleShape)
-                            .background(Color(0x55FFFFFF))
-                            .border(1.2.dp, Color(0xBBFFFFFF), CircleShape),
+                            .background(Color(0x52FFFFFF))
+                            .border(1.3.dp, Color(0xCCFFFFFF), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -527,14 +627,13 @@ private fun ParsedMediaResultCard(
                         )
                     }
 
-                    // Top-left & bottom-right quality badges
                     Row(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        MediaOverlayBadge(text = "无水印", accent = colors.accentCyan)
+                        MediaOverlayBadge(text = media.platform.displayName, accent = platformAccent)
                         MediaOverlayBadge(text = media.resolutionLabel)
                     }
 
@@ -563,17 +662,17 @@ private fun ParsedMediaResultCard(
                             Icon(
                                 imageVector = Icons.Rounded.Collections,
                                 contentDescription = null,
-                                tint = colors.accentCyan,
+                                tint = platformAccent,
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = "无水印图文 · 共 ${media.imageUrls.size} 张",
+                                text = "${media.platform.displayName}无水印图文 · ${media.imageUrls.size} 张",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.textPrimary,
                             )
                         }
                         Text(
-                            text = "点击单张可单独存相册",
+                            text = "点单张可单存",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.textMuted,
                         )
@@ -677,21 +776,20 @@ private fun ParsedMediaResultCard(
                     Text(
                         text = media.engineUsed,
                         style = MaterialTheme.typography.labelSmall,
-                        color = colors.accentCyan,
+                        color = platformAccent,
                     )
                 }
             }
 
-            // --- Video Caption ---
             Text(
                 text = media.title,
                 style = MaterialTheme.typography.bodyLarge,
                 color = colors.textPrimary,
-                maxLines = 4,
+                maxLines = 5,
                 overflow = TextOverflow.Ellipsis,
             )
 
-            // --- Stats Pills ---
+            // --- Compact Stats Pills ---
             if (media.likeCount > 0 || media.commentCount > 0 || media.shareCount > 0) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -745,7 +843,7 @@ private fun ParsedMediaResultCard(
                 }
             }
 
-            // --- Primary Download / Gallery Progress Section ---
+            // --- Download & Gallery Saving Area ---
             when (downloadState) {
                 is DownloadUiState.Downloading -> {
                     val animProgress by animateFloatAsState(
@@ -790,7 +888,7 @@ private fun ParsedMediaResultCard(
                                     .fillMaxWidth()
                                     .height(7.dp)
                                     .clip(RoundedCornerShape(50)),
-                                color = colors.accentCyan,
+                                color = platformAccent,
                                 trackColor = Color.White.copy(alpha = 0.14f),
                                 strokeCap = StrokeCap.Round,
                             )
@@ -800,7 +898,7 @@ private fun ParsedMediaResultCard(
                                     .fillMaxWidth()
                                     .height(7.dp)
                                     .clip(RoundedCornerShape(50)),
-                                color = colors.accentCyan,
+                                color = platformAccent,
                                 trackColor = Color.White.copy(alpha = 0.14f),
                                 strokeCap = StrokeCap.Round,
                             )
@@ -842,7 +940,7 @@ private fun ParsedMediaResultCard(
                         }
                         LiquidGlassButton(
                             onClick = onSaveToGallery,
-                            accentTint = colors.accentCyan,
+                            accentTint = platformAccent,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Icon(
@@ -868,7 +966,7 @@ private fun ParsedMediaResultCard(
                         )
                         LiquidGlassButton(
                             onClick = onSaveToGallery,
-                            accentTint = colors.accentCyan,
+                            accentTint = platformAccent,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Icon(
@@ -878,7 +976,7 @@ private fun ParsedMediaResultCard(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = "重试下载到相册",
+                                text = "重试保存到相册",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.textPrimary,
                             )
@@ -888,7 +986,7 @@ private fun ParsedMediaResultCard(
                 is DownloadUiState.Idle -> {
                     LiquidGlassButton(
                         onClick = onSaveToGallery,
-                        accentTint = colors.accentCyan,
+                        accentTint = platformAccent,
                         height = 54.dp,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -911,10 +1009,8 @@ private fun ParsedMediaResultCard(
                 }
             }
 
-            // --- Secondary Quick Glass Chips ---
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            // --- Secondary Quick Micro-Glass Chips ---
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (media.type == MediaType.VIDEO) {
                     item {
                         LiquidGlassChip(onClick = onPreviewVideo) {
@@ -939,7 +1035,24 @@ private fun ParsedMediaResultCard(
                         }
                     }
                 }
-                if (media.coverUrl.isNotBlank()) {
+                if (media.livePhotoVideoUrls.isNotEmpty()) {
+                    item {
+                        LiquidGlassChip(onClick = onSaveLivePhotos, accentTint = colors.accentRose) {
+                            Icon(
+                                imageVector = Icons.Rounded.MotionPhotosOn,
+                                contentDescription = null,
+                                tint = colors.accentRose,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Text(
+                                "保存 ${media.livePhotoVideoUrls.size} 条实况视频",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.textPrimary,
+                            )
+                        }
+                    }
+                }
+                if (media.coverUrl.isNotBlank() && media.type == MediaType.VIDEO) {
                     item {
                         LiquidGlassChip(onClick = onSaveCoverImage) {
                             Icon(
@@ -978,7 +1091,7 @@ private fun MediaOverlayBadge(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .background(
-                if (accent != null) accent.copy(alpha = 0.85f) else Color(0x88080D1B),
+                if (accent != null) accent.copy(alpha = 0.88f) else Color(0x8A080D1B),
             )
             .border(0.8.dp, Color(0x66FFFFFF), RoundedCornerShape(50))
             .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -986,7 +1099,7 @@ private fun MediaOverlayBadge(
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = if (accent != null) Color(0xFF04131E) else Color.White,
+            color = if (accent != null) Color.White else Color.White,
         )
     }
 }
@@ -1005,24 +1118,24 @@ private fun WelcomeGuideCard() {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(
-                text = "优雅解析 · 三步入库",
+                text = "双平台无水印 · 丝滑入库",
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.textPrimary,
             )
             GuideStepRow(
                 step = "01",
-                title = "复制抖音分享链接",
-                desc = "在抖音点击「分享 → 复制链接」，或直接点「更多」分享至琉璃",
+                title = "复制抖音或小红书链接",
+                desc = "支持抖音短链、小红书 xhslink 与完整分享口令，也可在系统分享中直达琉璃",
             )
             GuideStepRow(
                 step = "02",
-                title = "本地直连无水印提取",
-                desc = "自动剥离水印并优先匹配高清原画视频流与无水印图文",
+                title = "直连剥离水印 · 高清原画",
+                desc = "自动匹配最高画质无水印视频、小红书无水印原图图集及实况 Live 动态",
             )
             GuideStepRow(
                 step = "03",
-                title = "一键直存手机相册",
-                desc = "通过 Android MediaStore 原生写入相册 Movies/Lucent 与 Pictures/Lucent",
+                title = "一键直存系统相册",
+                desc = "原生写入 Movies/Lucent 与 Pictures/Lucent，底部液态玻璃导航栏支持滑动切换",
             )
         }
     }
@@ -1039,8 +1152,8 @@ private fun GuideStepRow(step: String, title: String, desc: String) {
             modifier = Modifier
                 .size(30.dp)
                 .clip(CircleShape)
-                .background(colors.accentCyan.copy(alpha = 0.18f))
-                .border(1.dp, colors.accentCyan.copy(alpha = 0.5f), CircleShape),
+                .background(colors.accentCyan.copy(alpha = 0.16f))
+                .border(1.dp, colors.accentCyan.copy(alpha = 0.45f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Text(

@@ -2,9 +2,16 @@ package com.lienche.lucent.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -25,12 +32,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.InstallMobile
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -56,6 +63,7 @@ import com.lienche.lucent.ui.glass.LiquidGlassCard
 import com.lienche.lucent.ui.glass.LiquidGlassChip
 import com.lienche.lucent.ui.glass.LiquidNavTab
 import com.lienche.lucent.ui.glass.LocalLiquidBackdrop
+import com.lienche.lucent.ui.glass.LocalPageBackdrop
 import com.lienche.lucent.ui.glass.captureLiquidBackdrop
 import com.lienche.lucent.ui.glass.rememberLiquidBackdrop
 import com.lienche.lucent.ui.theme.AuroraBackdrop
@@ -74,88 +82,130 @@ fun LucentApp(
     onRequestInstallApk: (File) -> Unit,
     onOpenExternalUrl: (String) -> Unit,
 ) {
-    LucentTheme(themeMode = uiState.settings.themeMode) {
+    LucentTheme(
+        themeMode = uiState.settings.themeMode,
+        wallpaperStyle = uiState.settings.wallpaperStyle,
+    ) {
         val colors = LocalLucentColors.current
-        val backdrop = rememberLiquidBackdrop(
+
+        // Two-tier real-time optical backdrop:
+        // Tier 1 (wallpaperBackdrop): captures sculpted silk studio wallpaper for main cards
+        // Tier 2 (pageBackdrop): captures wallpaper + ALL scrolling page cards/photos/text for floating nav bar & overlays!
+        val wallpaperBackdrop = rememberLiquidBackdrop(
+            chromaticDispersionEnabled = uiState.settings.chromaticDispersion,
+            refractionStrength = uiState.settings.refractionStrength,
+        )
+        val pageBackdrop = rememberLiquidBackdrop(
             chromaticDispersionEnabled = uiState.settings.chromaticDispersion,
             refractionStrength = uiState.settings.refractionStrength,
         )
 
-        CompositionLocalProvider(LocalLiquidBackdrop provides backdrop) {
+        CompositionLocalProvider(
+            LocalLiquidBackdrop provides wallpaperBackdrop,
+            LocalPageBackdrop provides pageBackdrop,
+        ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                // 1. Living Aurora Mesh + Cover-Art Ambient Bloom captured as real-time optical backdrop
-                AuroraBackdrop(
-                    ambientCoverUrl = uiState.activeCoverForAurora,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .captureLiquidBackdrop(backdrop),
-                )
-
-                // 2. Main Tab Content floating above the captured optical backdrop
+                // --- Captured Full-Page Layer (Wallpaper + Scrolling Content) ---
+                // Everything inside here is live-sampled & optically refracted by the floating Liquid Glass Dock & Modals!
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .statusBarsPadding(),
+                        .captureLiquidBackdrop(pageBackdrop),
                 ) {
-                    AnimatedContent(
-                        targetState = uiState.selectedTab,
-                        transitionSpec = { fadeIn() togetherWith fadeOut() },
-                        label = "lucent_tabs",
-                    ) { tabIndex ->
-                        when (tabIndex) {
-                            0 -> ParseScreen(
-                                uiState = uiState,
-                                onInputChanged = viewModel::onInputChanged,
-                                onPasteFromClipboard = onPasteFromClipboard,
-                                onClearInput = viewModel::clearInput,
-                                onParseClick = viewModel::parseCurrentInput,
-                                onAcceptClipboardSuggestion = viewModel::acceptClipboardSuggestion,
-                                onDismissClipboardSuggestion = viewModel::dismissClipboardSuggestion,
-                                onSaveToGallery = {
-                                    val media = (uiState.parseState as? ParseUiState.Success)?.media
-                                    if (media != null) onRequestSaveToGallery(media)
-                                },
-                                onCancelDownload = viewModel::cancelDownload,
-                                onSaveCoverImage = { media ->
-                                    viewModel.saveSingleImageToGallery(
-                                        imageUrl = media.coverUrl,
-                                        fileBaseName = "${media.safeFileName}_cover",
-                                        userAgent = media.userAgent,
-                                    )
-                                },
-                                onSaveSinglePhoto = { url, idx, media ->
-                                    viewModel.saveSingleImageToGallery(
-                                        imageUrl = url,
-                                        fileBaseName = "${media.safeFileName}_$idx",
-                                        userAgent = media.userAgent,
-                                    )
-                                },
-                                onCopyDirectUrl = onCopyDirectUrl,
-                                onShareUrl = onShareUrl,
-                                onPreviewVideo = viewModel::openVideoPreview,
-                                onOpenUpdateDialog = viewModel::openUpdateDialog,
-                            )
-                            1 -> HistoryScreen(
-                                records = uiState.history,
-                                onSelectRecord = viewModel::loadFromHistory,
-                                onQuickDownload = { record -> onRequestSaveToGallery(record.media) },
-                                onDeleteRecord = viewModel::deleteHistoryRecord,
-                                onClearAll = viewModel::clearAllHistory,
-                            )
-                            else -> SettingsScreen(
-                                settings = uiState.settings,
-                                updateState = uiState.updateState,
-                                onUpdateSettings = viewModel::updateSettings,
-                                onSelectTheme = viewModel::setThemeMode,
-                                onCheckForUpdate = { viewModel.checkForUpdates(silent = false) },
-                                onOpenUpdateDialog = viewModel::openUpdateDialog,
-                                onOpenExternalUrl = onOpenExternalUrl,
-                            )
+                    // 1. Sculpted Silk GPU Studio Wallpaper + Ambient Cover Canvas
+                    AuroraBackdrop(
+                        ambientCoverUrl = uiState.activeCoverForAurora,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .captureLiquidBackdrop(wallpaperBackdrop),
+                    )
+
+                    // 2. Main Tab Content with silky directional slide + subtle scale transitions
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding(),
+                    ) {
+                        AnimatedContent(
+                            targetState = uiState.selectedTab,
+                            transitionSpec = {
+                                val forward = targetState > initialState
+                                val slideSpec = tween<androidx.compose.ui.unit.IntOffset>(
+                                    durationMillis = 280,
+                                    easing = FastOutSlowInEasing,
+                                )
+                                val enter = slideInHorizontally(slideSpec) { w ->
+                                    if (forward) w / 9 else -w / 9
+                                } + fadeIn(tween(240)) + scaleIn(
+                                    initialScale = 0.985f,
+                                    animationSpec = tween(260, easing = FastOutSlowInEasing),
+                                )
+                                val exit = slideOutHorizontally(slideSpec) { w ->
+                                    if (forward) -w / 10 else w / 10
+                                } + fadeOut(tween(170))
+                                enter togetherWith exit
+                            },
+                            label = "lucent_tabs",
+                        ) { tabIndex ->
+                            when (tabIndex) {
+                                0 -> ParseScreen(
+                                    uiState = uiState,
+                                    onInputChanged = viewModel::onInputChanged,
+                                    onPasteFromClipboard = onPasteFromClipboard,
+                                    onClearInput = viewModel::clearInput,
+                                    onParseClick = viewModel::parseCurrentInput,
+                                    onAcceptClipboardSuggestion = viewModel::acceptClipboardSuggestion,
+                                    onDismissClipboardSuggestion = viewModel::dismissClipboardSuggestion,
+                                    onSaveToGallery = {
+                                        val media = (uiState.parseState as? ParseUiState.Success)?.media
+                                        if (media != null) onRequestSaveToGallery(media)
+                                    },
+                                    onCancelDownload = viewModel::cancelDownload,
+                                    onSaveCoverImage = { media ->
+                                        viewModel.saveSingleImageToGallery(
+                                            imageUrl = media.coverUrl,
+                                            fileBaseName = "${media.safeFileName}_cover",
+                                            media = media,
+                                        )
+                                    },
+                                    onSaveSinglePhoto = { url, idx, media ->
+                                        viewModel.saveSingleImageToGallery(
+                                            imageUrl = url,
+                                            fileBaseName = "${media.safeFileName}_$idx",
+                                            media = media,
+                                            backupUrl = media.backupImageUrls.getOrNull(idx - 1),
+                                        )
+                                    },
+                                    onSaveLivePhotos = viewModel::saveLivePhotosToGallery,
+                                    onCopyDirectUrl = onCopyDirectUrl,
+                                    onShareUrl = onShareUrl,
+                                    onPreviewVideo = viewModel::openVideoPreview,
+                                    onOpenUpdateDialog = viewModel::openUpdateDialog,
+                                )
+                                1 -> HistoryScreen(
+                                    records = uiState.history,
+                                    onSelectRecord = viewModel::loadFromHistory,
+                                    onQuickDownload = { record -> onRequestSaveToGallery(record.media) },
+                                    onDeleteRecord = viewModel::deleteHistoryRecord,
+                                    onClearAll = viewModel::clearAllHistory,
+                                )
+                                else -> SettingsScreen(
+                                    settings = uiState.settings,
+                                    updateState = uiState.updateState,
+                                    onUpdateSettings = viewModel::updateSettings,
+                                    onSelectTheme = viewModel::setThemeMode,
+                                    onSelectWallpaper = viewModel::setWallpaperStyle,
+                                    onCheckForUpdate = { viewModel.checkForUpdates(silent = false) },
+                                    onOpenUpdateDialog = viewModel::openUpdateDialog,
+                                    onOpenExternalUrl = onOpenExternalUrl,
+                                )
+                            }
                         }
                     }
                 }
 
-                // 3. Floating Liquid Glass Bottom Navigation Dock
+                // 3. Floating Draggable iOS 26 Liquid Glass Bottom Navigation Dock
+                //    Samples `pageBackdrop` — watch scrolling video covers & text bend through the curved glass!
                 LiquidGlassBottomNav(
                     tabs = listOf(
                         LiquidNavTab("解析", Icons.Rounded.AutoAwesome),
@@ -167,26 +217,31 @@ fun LucentApp(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(horizontal = 28.dp, vertical = 14.dp)
+                        .padding(horizontal = 26.dp, vertical = 14.dp)
                         .fillMaxWidth(),
                 )
 
-                // 4. Dynamic-Island style Liquid Glass Toast Pill
+                // 4. Floating Dynamic-Island Crystal Glass Toast Pill (samples live page backdrop!)
                 AnimatedVisibility(
                     visible = !uiState.toastMessage.isNullOrBlank(),
-                    enter = fadeIn() + slideInVertically { -it },
-                    exit = fadeOut() + slideOutVertically { -it },
+                    enter = fadeIn(tween(180)) + slideInVertically(
+                        spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                    ) { -it },
+                    exit = fadeOut(tween(180)) + slideOutVertically { -it },
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .statusBarsPadding()
                         .padding(top = 12.dp, start = 24.dp, end = 24.dp),
                 ) {
-                    LiquidGlassChip(accentTint = colors.accentCyan) {
+                    LiquidGlassChip(
+                        accentTint = colors.accentCyan,
+                        floatingOverlay = true,
+                    ) {
                         Text(
                             text = uiState.toastMessage.orEmpty(),
                             style = MaterialTheme.typography.labelLarge,
                             color = colors.textPrimary,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                     }
                 }
@@ -245,7 +300,7 @@ private fun LiquidUpdateDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xBB050812))
+                .background(Color(0xB3050812))
                 .padding(horizontal = 22.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -253,6 +308,7 @@ private fun LiquidUpdateDialog(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 30.dp,
                 accentTint = colors.accentCyan,
+                usePageBackdrop = true,
             ) {
                 Column(
                     modifier = Modifier
@@ -272,7 +328,7 @@ private fun LiquidUpdateDialog(
                                 color = colors.textPrimary,
                             )
                             Text(
-                                text = "当前 v${BuildConfig.VERSION_NAME} → 新版 ${release.tagName} · ${formatFileSize(release.apkSizeBytes)}",
+                                text = "v${BuildConfig.VERSION_NAME} → ${release.tagName} · ${formatFileSize(release.apkSizeBytes)} · ${release.sourceChannel}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.accentCyan,
                             )
@@ -289,7 +345,6 @@ private fun LiquidUpdateDialog(
                         }
                     }
 
-                    // Release Notes Box
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()

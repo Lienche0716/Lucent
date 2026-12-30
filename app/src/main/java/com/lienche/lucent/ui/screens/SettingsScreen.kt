@@ -15,14 +15,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Tune
@@ -43,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +57,7 @@ import com.lienche.lucent.ui.glass.LiquidGlassCard
 import com.lienche.lucent.ui.glass.LiquidGlassChip
 import com.lienche.lucent.ui.theme.LocalLucentColors
 import com.lienche.lucent.ui.theme.ThemeMode
+import com.lienche.lucent.ui.theme.WallpaperStyle
 
 @Composable
 fun SettingsScreen(
@@ -61,6 +65,7 @@ fun SettingsScreen(
     updateState: UpdateUiState,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onSelectTheme: (ThemeMode) -> Unit,
+    onSelectWallpaper: (WallpaperStyle) -> Unit,
     onCheckForUpdate: () -> Unit,
     onOpenUpdateDialog: () -> Unit,
     onOpenExternalUrl: (String) -> Unit,
@@ -75,7 +80,7 @@ fun SettingsScreen(
             .fillMaxSize()
             .verticalScroll(scrollState)
             .padding(horizontal = 20.dp)
-            .padding(top = 12.dp, bottom = 120.dp),
+            .padding(top = 12.dp, bottom = 128.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -85,13 +90,13 @@ fun SettingsScreen(
                 color = colors.textPrimary,
             )
             Text(
-                text = "液态玻璃光学参数、解析引擎与在线版本推送",
+                text = "液态玻璃光学质感、丝绸背景与多通道在线更新",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textSecondary,
             )
         }
 
-        // --- 1. In-App Online Update Card (GitHub Releases) ---
+        // --- 1. Multi-Channel Online Update Card ---
         LiquidGlassCard(
             modifier = Modifier.fillMaxWidth(),
             cornerRadius = 28.dp,
@@ -119,7 +124,7 @@ fun SettingsScreen(
                             modifier = Modifier.size(20.dp),
                         )
                         Text(
-                            text = "在线版本更新",
+                            text = "多通道在线更新",
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.textPrimary,
                         )
@@ -134,12 +139,12 @@ fun SettingsScreen(
                 }
 
                 val statusText = when (updateState) {
-                    is UpdateUiState.Idle -> "更新源：github.com/${settings.githubOwner}/${settings.githubRepo}"
-                    is UpdateUiState.Checking -> "正在查询 GitHub Releases 最新版本..."
-                    is UpdateUiState.UpToDate -> "已是最新版本 (${updateState.latestTag ?: "v${BuildConfig.VERSION_NAME}"})"
-                    is UpdateUiState.Available -> "发现新版本 ${updateState.release.tagName}：${updateState.release.releaseTitle}"
+                    is UpdateUiState.Idle -> "更新源：${settings.githubOwner}/${settings.githubRepo}（已启用 jsDelivr + gh-proxy 多线路容灾）"
+                    is UpdateUiState.Checking -> "正在通过 GitHub API 与国内加速节点检测最新版本..."
+                    is UpdateUiState.UpToDate -> "已是最新版本 (${updateState.latestTag ?: "v${BuildConfig.VERSION_NAME}"}) · 检测线路：${updateState.channel}"
+                    is UpdateUiState.Available -> "发现新版本 ${updateState.release.tagName}（${updateState.release.sourceChannel}）"
                     is UpdateUiState.Downloading -> "正在下载更新包：${updateState.progress.statusText}"
-                    is UpdateUiState.ReadyToInstall -> "新版本 ${updateState.release.tagName} 已下载，可立即安装"
+                    is UpdateUiState.ReadyToInstall -> "新版本 ${updateState.release.tagName} 已就绪，可立即安装"
                     is UpdateUiState.Error -> updateState.message
                 }
                 Text(
@@ -170,7 +175,7 @@ fun SettingsScreen(
                                 strokeWidth = 2.dp,
                                 color = colors.textPrimary,
                             )
-                            Text("检查中...", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
+                            Text("检测中...", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
                         } else {
                             Icon(
                                 imageVector = if (hasUpdate) Icons.Rounded.CloudDownload else Icons.Rounded.Refresh,
@@ -200,14 +205,14 @@ fun SettingsScreen(
 
                 SettingsSwitchRow(
                     title = "启动时自动检查更新",
-                    subtitle = "检测到 GitHub 新 Release 时自动弹出版本说明",
+                    subtitle = "优先通过高速镜像与 GitHub API 自动感知新版本",
                     checked = settings.autoCheckUpdates,
                     onCheckedChange = { checked -> onUpdateSettings { it.copy(autoCheckUpdates = checked) } },
                 )
 
                 SettingsSwitchRow(
-                    title = "APK 下载加速通道",
-                    subtitle = "直连 GitHub 较慢时，通过镜像代理加速拉取安装包",
+                    title = "国内加速节点优先（推荐开启）",
+                    subtitle = "无需代理直连检测更新并加速拉取 APK（gh-proxy / jsDelivr）",
                     checked = settings.useGithubMirror,
                     onCheckedChange = { checked -> onUpdateSettings { it.copy(useGithubMirror = checked) } },
                 )
@@ -236,7 +241,7 @@ fun SettingsScreen(
                         }
                         if (settings.useGithubMirror) {
                             GlassCompactInput(
-                                label = "加速前缀",
+                                label = "首选加速代理前缀",
                                 value = settings.githubMirrorPrefix,
                                 onValueChange = { v -> onUpdateSettings { it.copy(githubMirrorPrefix = v.trim()) } },
                                 modifier = Modifier.fillMaxWidth(),
@@ -247,7 +252,7 @@ fun SettingsScreen(
             }
         }
 
-        // --- 2. Liquid Glass Visual & Theme Tuning Card ---
+        // --- 2. Sculpted Silk Wallpaper & Liquid Glass Optics Card ---
         LiquidGlassCard(
             modifier = Modifier.fillMaxWidth(),
             cornerRadius = 28.dp,
@@ -269,13 +274,55 @@ fun SettingsScreen(
                         modifier = Modifier.size(20.dp),
                     )
                     Text(
-                        text = "液态玻璃与外观",
+                        text = "丝绸质感背景与液态玻璃",
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.textPrimary,
                     )
                 }
 
-                // Theme Segmented Pills
+                // 2x2 Curated Studio Wallpaper Grid
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        WallpaperSwatchCard(
+                            style = WallpaperStyle.ABYSSAL_SILK,
+                            selected = settings.wallpaperStyle == WallpaperStyle.ABYSSAL_SILK,
+                            swatchColors = listOf(Color(0xFF060B16), Color(0xFF1A3A6A), Color(0xFF9AC8FF)),
+                            onClick = { onSelectWallpaper(WallpaperStyle.ABYSSAL_SILK) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        WallpaperSwatchCard(
+                            style = WallpaperStyle.PORCELAIN_MIST,
+                            selected = settings.wallpaperStyle == WallpaperStyle.PORCELAIN_MIST,
+                            swatchColors = listOf(Color(0xFFE7EEF7), Color(0xFFB5CFF2), Color(0xFFFFFFFF)),
+                            onClick = { onSelectWallpaper(WallpaperStyle.PORCELAIN_MIST) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        WallpaperSwatchCard(
+                            style = WallpaperStyle.MOLTEN_AMBER,
+                            selected = settings.wallpaperStyle == WallpaperStyle.MOLTEN_AMBER,
+                            swatchColors = listOf(Color(0xFF120C08), Color(0xFF7D4822), Color(0xFFFFD8A8)),
+                            onClick = { onSelectWallpaper(WallpaperStyle.MOLTEN_AMBER) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        WallpaperSwatchCard(
+                            style = WallpaperStyle.ALPINE_GLASS,
+                            selected = settings.wallpaperStyle == WallpaperStyle.ALPINE_GLASS,
+                            swatchColors = listOf(Color(0xFF061418), Color(0xFF1E6E74), Color(0xFFB8FAF0)),
+                            onClick = { onSelectWallpaper(WallpaperStyle.ALPINE_GLASS) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+
+                // Follow-system quick toggle row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -287,15 +334,15 @@ fun SettingsScreen(
                                 .weight(1f)
                                 .clip(RoundedCornerShape(50))
                                 .background(
-                                    if (selected) colors.accentCyan.copy(alpha = 0.24f) else colors.glassInputFill,
+                                    if (selected) colors.accentCyan.copy(alpha = 0.22f) else colors.glassInputFill,
                                 )
                                 .border(
                                     width = 1.dp,
-                                    color = if (selected) colors.accentCyan.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.14f),
+                                    color = if (selected) colors.accentCyan.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.14f),
                                     shape = RoundedCornerShape(50),
                                 )
                                 .clickable { onSelectTheme(mode) }
-                                .padding(vertical = 10.dp),
+                                .padding(vertical = 9.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -313,9 +360,9 @@ fun SettingsScreen(
                 SettingsSwitchRow(
                     title = "七色棱镜色散 (Chromatic Dispersion)",
                     subtitle = if (supportsAgsl) {
-                        "在液态玻璃边缘启用 AGSL 光谱折射色散效果"
+                        "在液态玻璃透镜曲面边缘启用 AGSL 7 通道光谱色散"
                     } else {
-                        "需要 Android 13+ (当前设备自动使用高质感磨砂玻璃)"
+                        "需要 Android 13+（当前设备自动使用高透磨砂质感）"
                     },
                     checked = settings.chromaticDispersion && supportsAgsl,
                     enabled = supportsAgsl,
@@ -328,7 +375,7 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "液态折射透镜强度",
+                            text = "液态凸透镜折射强度",
                             style = MaterialTheme.typography.labelLarge,
                             color = colors.textPrimary,
                         )
@@ -375,22 +422,22 @@ fun SettingsScreen(
                         modifier = Modifier.size(20.dp),
                     )
                     Text(
-                        text = "解析与相册保存",
+                        text = "双平台解析与相册保存",
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.textPrimary,
                     )
                 }
 
                 SettingsSwitchRow(
-                    title = "剪贴板抖音链接自动感知",
-                    subtitle = "返回应用时自动识别复制的抖音口令并弹出快捷提示",
+                    title = "剪贴板链接自动感知",
+                    subtitle = "返回应用时自动识别抖音与小红书分享链接并弹出快捷解析条",
                     checked = settings.autoClipboardDetect,
                     onCheckedChange = { checked -> onUpdateSettings { it.copy(autoClipboardDetect = checked) } },
                 )
 
                 SettingsSwitchRow(
                     title = "优先匹配 1080p 原画无水印流",
-                    subtitle = "自动按码率与分辨率排序选择最高清晰度无水印视频",
+                    subtitle = "自动按分辨率与码率优先提取最高画质无水印视频与原图",
                     checked = settings.preferHdStream,
                     onCheckedChange = { checked -> onUpdateSettings { it.copy(preferHdStream = checked) } },
                 )
@@ -432,7 +479,7 @@ fun SettingsScreen(
                     )
                 }
                 Text(
-                    text = "开源优雅的 Android 抖音无水印解析下载工具。液态玻璃 AGSL 折射与色散光学着色器灵感及数学模型致敬 Kyant0/AndroidLiquidGlass (Apache-2.0)；多引擎直连解析与相册入库架构参考 BSY-shuo/douyin-dl 与 noctiro/DouyinDL。",
+                    text = "支持抖音与小红书无水印解析的 Android 液态玻璃美学应用。AGSL 光学折射、色散与液态交互组件灵感致敬 Kyant0/AndroidLiquidGlass (Apache-2.0)；小红书解析参考 JoeanAmier/XHS-Downloader；抖音解析参考 BSY-shuo/douyin-dl 与 noctiro/DouyinDL。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
                 )
@@ -474,6 +521,63 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun WallpaperSwatchCard(
+    style: WallpaperStyle,
+    selected: Boolean,
+    swatchColors: List<Color>,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalLucentColors.current
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                if (selected) colors.accentCyan.copy(alpha = 0.16f) else colors.glassInputFill,
+            )
+            .border(
+                width = if (selected) 1.4.dp else 1.dp,
+                color = if (selected) colors.accentCyan.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(18.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(11.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(swatchColors))
+                .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = if (style.isLightPalette) Color(0xFF0C1524) else Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                text = style.label,
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.textPrimary,
+            )
+            Text(
+                text = style.subtitle.substringBefore(" ·"),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textMuted,
+            )
         }
     }
 }
