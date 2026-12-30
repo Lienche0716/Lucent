@@ -36,8 +36,10 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.InstallMobile
+import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -48,8 +50,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -61,10 +65,12 @@ import com.lienche.lucent.ui.glass.LiquidGlassBottomNav
 import com.lienche.lucent.ui.glass.LiquidGlassButton
 import com.lienche.lucent.ui.glass.LiquidGlassCard
 import com.lienche.lucent.ui.glass.LiquidGlassChip
+import com.lienche.lucent.ui.glass.LiquidGlassConfig
 import com.lienche.lucent.ui.glass.LiquidNavTab
 import com.lienche.lucent.ui.glass.LocalLiquidBackdrop
 import com.lienche.lucent.ui.glass.LocalPageBackdrop
 import com.lienche.lucent.ui.glass.captureLiquidBackdrop
+import com.lienche.lucent.ui.glass.liquidGlass
 import com.lienche.lucent.ui.glass.rememberLiquidBackdrop
 import com.lienche.lucent.ui.theme.AuroraBackdrop
 import com.lienche.lucent.ui.theme.LocalLucentColors
@@ -88,9 +94,6 @@ fun LucentApp(
     ) {
         val colors = LocalLucentColors.current
 
-        // Two-tier real-time optical backdrop:
-        // Tier 1 (wallpaperBackdrop): captures sculpted silk studio wallpaper for main cards
-        // Tier 2 (pageBackdrop): captures wallpaper + ALL scrolling page cards/photos/text for floating nav bar & overlays!
         val wallpaperBackdrop = rememberLiquidBackdrop(
             chromaticDispersionEnabled = uiState.settings.chromaticDispersion,
             refractionStrength = uiState.settings.refractionStrength,
@@ -106,13 +109,12 @@ fun LucentApp(
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 // --- Captured Full-Page Layer (Wallpaper + Scrolling Content) ---
-                // Everything inside here is live-sampled & optically refracted by the floating Liquid Glass Dock & Modals!
+                // Both Pinned Top Liquid Glass Bar & Pinned Bottom Liquid Glass Dock sample this live!
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .captureLiquidBackdrop(pageBackdrop),
                 ) {
-                    // 1. Sculpted Silk GPU Studio Wallpaper + Ambient Cover Canvas
                     AuroraBackdrop(
                         ambientCoverUrl = uiState.activeCoverForAurora,
                         modifier = Modifier
@@ -120,12 +122,7 @@ fun LucentApp(
                             .captureLiquidBackdrop(wallpaperBackdrop),
                     )
 
-                    // 2. Main Tab Content with silky directional slide + subtle scale transitions
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .statusBarsPadding(),
-                    ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
                         AnimatedContent(
                             targetState = uiState.selectedTab,
                             transitionSpec = {
@@ -154,6 +151,7 @@ fun LucentApp(
                                     onPasteFromClipboard = onPasteFromClipboard,
                                     onClearInput = viewModel::clearInput,
                                     onParseClick = viewModel::parseCurrentInput,
+                                    onSelectQuality = viewModel::selectQuality,
                                     onAcceptClipboardSuggestion = viewModel::acceptClipboardSuggestion,
                                     onDismissClipboardSuggestion = viewModel::dismissClipboardSuggestion,
                                     onSaveToGallery = {
@@ -180,14 +178,14 @@ fun LucentApp(
                                     onCopyDirectUrl = onCopyDirectUrl,
                                     onShareUrl = onShareUrl,
                                     onPreviewVideo = viewModel::openVideoPreview,
-                                    onOpenUpdateDialog = viewModel::openUpdateDialog,
                                 )
                                 1 -> HistoryScreen(
                                     records = uiState.history,
+                                    selectedFilter = uiState.historyFilter,
+                                    onSelectFilter = viewModel::setHistoryFilter,
                                     onSelectRecord = viewModel::loadFromHistory,
                                     onQuickDownload = { record -> onRequestSaveToGallery(record.media) },
                                     onDeleteRecord = viewModel::deleteHistoryRecord,
-                                    onClearAll = viewModel::clearAllHistory,
                                 )
                                 else -> SettingsScreen(
                                     settings = uiState.settings,
@@ -204,8 +202,36 @@ fun LucentApp(
                     }
                 }
 
-                // 3. Floating Draggable iOS 26 Liquid Glass Bottom Navigation Dock
-                //    Samples `pageBackdrop` — watch scrolling video covers & text bend through the curved glass!
+                // --- Soft Top Status-Bar Scrim so clock/battery never clash with scrolling content ---
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(110.dp)
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    colors.backgroundBase.copy(alpha = 0.72f),
+                                    colors.backgroundBase.copy(alpha = 0.28f),
+                                    Color.Transparent,
+                                ),
+                            ),
+                        ),
+                )
+
+                // --- Pinned Floating Liquid Glass Top Header Bar (Refracts scrolling content live!) ---
+                LucentPinnedTopBar(
+                    uiState = uiState,
+                    onOpenUpdateDialog = viewModel::openUpdateDialog,
+                    onClearHistory = viewModel::clearAllHistory,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(horizontal = 18.dp, vertical = 8.dp)
+                        .fillMaxWidth(),
+                )
+
+                // --- Floating Draggable iOS 26 Liquid Glass Bottom Navigation Dock ---
                 LiquidGlassBottomNav(
                     tabs = listOf(
                         LiquidNavTab("解析", Icons.Rounded.AutoAwesome),
@@ -221,7 +247,7 @@ fun LucentApp(
                         .fillMaxWidth(),
                 )
 
-                // 4. Floating Dynamic-Island Crystal Glass Toast Pill (samples live page backdrop!)
+                // --- Dynamic-Island Crystal Glass Toast Pill (positioned cleanly below pinned Top Bar) ---
                 AnimatedVisibility(
                     visible = !uiState.toastMessage.isNullOrBlank(),
                     enter = fadeIn(tween(180)) + slideInVertically(
@@ -231,7 +257,7 @@ fun LucentApp(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .statusBarsPadding()
-                        .padding(top = 12.dp, start = 24.dp, end = 24.dp),
+                        .padding(top = 74.dp, start = 24.dp, end = 24.dp),
                 ) {
                     LiquidGlassChip(
                         accentTint = colors.accentCyan,
@@ -246,16 +272,17 @@ fun LucentApp(
                     }
                 }
 
-                // 5. In-App HD Watermark-Free Video Preview Modal
+                // --- In-App HD Watermark-Free Video Preview Modal ---
                 uiState.previewMedia?.let { previewMedia ->
                     VideoPreviewDialog(
                         media = previewMedia,
+                        selectedQuality = uiState.selectedQualityOption,
                         onDismiss = viewModel::closeVideoPreview,
                         onSaveClick = { onRequestSaveToGallery(previewMedia) },
                     )
                 }
 
-                // 6. Floating Liquid Glass Online Update Dialog
+                // --- Floating Liquid Glass Online Update Dialog ---
                 if (uiState.showUpdateDialog) {
                     val release = when (val s = uiState.updateState) {
                         is UpdateUiState.Available -> s.release
@@ -274,6 +301,158 @@ fun LucentApp(
                             onOpenReleasePage = { onOpenExternalUrl(release.htmlUrl) },
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Pinned Floating Liquid Glass Top Header Bar.
+ * Remains anchored cleanly beneath the status bar while refracting scrolling cards & media underneath.
+ */
+@Composable
+private fun LucentPinnedTopBar(
+    uiState: LucentUiState,
+    onOpenUpdateDialog: () -> Unit,
+    onClearHistory: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalLucentColors.current
+    val pageBackdrop = LocalPageBackdrop.current ?: LocalLiquidBackdrop.current
+
+    Row(
+        modifier = modifier
+            .height(58.dp)
+            .liquidGlass(
+                backdrop = pageBackdrop,
+                shape = RoundedCornerShape(50),
+                config = LiquidGlassConfig(
+                    blurRadius = 7.dp,
+                    refractionHeight = 18.dp,
+                    refractionAmount = 28.dp,
+                    vibrancySaturation = 1.56f,
+                    surfaceTint = if (colors.isDark) Color(0x52101521) else Color(0x66FFFFFF),
+                    elevation = 16.dp,
+                    rimWidth = 1.3.dp,
+                    dispersionBoost = 1.5f,
+                ),
+                isDark = colors.isDark,
+                rimColor = colors.glassRimTop,
+                shadowColor = colors.shadowColor,
+            )
+            .padding(horizontal = 18.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AnimatedContent(
+            targetState = uiState.selectedTab,
+            transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) },
+            label = "pinned_top_title",
+            modifier = Modifier.weight(1f),
+        ) { tab ->
+            when (tab) {
+                0 -> Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "琉璃",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = colors.textPrimary,
+                    )
+                    Text(
+                        text = "Lucent",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Normal),
+                        color = colors.accentCyan,
+                    )
+                    Text(
+                        text = "· 抖音 / 小红书",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.textMuted,
+                    )
+                }
+                1 -> Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "解析记录",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = colors.textPrimary,
+                    )
+                    Text(
+                        text = "共 ${uiState.history.size} 条",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.textMuted,
+                    )
+                }
+                else -> Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "偏好与更新",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = colors.textPrimary,
+                    )
+                    Text(
+                        text = "Lucent",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.accentCyan,
+                    )
+                }
+            }
+        }
+
+        // Right contextual pill
+        when {
+            uiState.selectedTab == 1 && uiState.history.isNotEmpty() -> {
+                LiquidGlassChip(onClick = onClearHistory, accentTint = colors.dangerRed) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "清空记录",
+                        tint = colors.dangerRed,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = "清空",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+            uiState.hasAvailableUpdate -> {
+                LiquidGlassChip(
+                    onClick = onOpenUpdateDialog,
+                    accentTint = colors.accentRose,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SystemUpdateAlt,
+                        contentDescription = "有新版本",
+                        tint = colors.accentRose,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = "新版本",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+            else -> {
+                LiquidGlassChip {
+                    Text(
+                        text = "v${BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
             }
         }

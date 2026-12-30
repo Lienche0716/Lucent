@@ -1,12 +1,12 @@
 {
-  "versionCode": 2,
-  "versionName": "1.1.0",
-  "tagName": "v1.1.0",
-  "releaseTitle": "琉璃 Lucent v1.1.0",
+  "versionCode": 3,
+  "versionName": "1.2.0",
+  "tagName": "v1.2.0",
+  "releaseTitle": "琉璃 Lucent v1.2.0",
   "publishedAt": "2026-12-30",
-  "apkFileName": "Lucent-v1.1.0-release.apk",
-  "apkSizeBytes": 2492374,
-  "apkDownloadUrl": "https://github.com/Lienche0716/Lucent/releases/download/v1.1.0/Lucent-v1.1.0-release.apk",
-  "htmlUrl": "https://github.com/Lienche0716/Lucent/releases/tag/v1.1.0",
-  "changelog": "1. 新增小红书全品类无水印解析（支持 xhslink 短链、无水印原画视频、无水印高清图文与实况动态视频）\n2. 重构双层实时 120fps 液态玻璃引擎：底部可拖拽液态导航栏实时折射底层滚动图文与七色棱镜色散\n3. 彻底重做 4 套 AGSL 立体丝绸工作室壁纸（深海丝绸 / 晨雾梨白 / 暮光琥珀 / 苍穹翡翠）\n4. 动效与流畅度全面重构（Modifier.Node 零滚动重组、方向滑动切换、骨架流光与触觉反馈）\n5. 修复国内免代理在线更新检测，升级为 6 线路容灾检测与多镜像加速下载"
+  "apkFileName": "Lucent-v1.2.0-release.apk",
+  "apkSizeBytes": 2749606,
+  "apkDownloadUrl": "https://github.com/Lienche0716/Lucent/releases/download/v1.2.0/Lucent-v1.2.0-release.apk",
+  "htmlUrl": "https://github.com/Lienche0716/Lucent/releases/tag/v1.2.0",
+  "changelog": "1. 新增高清视频多分辨率画质档位选择（4K 原画 / 1080P 超清 / 720P 高清 / 540P 省流，预览/下载/复制直链同步跟随）\n2. 顶部升级为固定悬浮液态玻璃导航栏，页面滚动时实时平滑折射且不遮挡状态栏\n3. 解析记录新增分平台分类筛选（全部 / 抖音 / 小红书 / 已存相册）与实时数量徽章\n4. 全新重绘物理光学折射高定液态玻璃应用图标（支持双层自适应 3D 视差）\n5. 修复首页「立即解析」按钮窄屏偶发双行折行的排版细节"
 }

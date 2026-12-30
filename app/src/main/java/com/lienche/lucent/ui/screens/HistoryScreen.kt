@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,11 +29,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -40,7 +45,6 @@ import com.lienche.lucent.data.HistoryRecord
 import com.lienche.lucent.data.MediaPlatform
 import com.lienche.lucent.data.MediaType
 import com.lienche.lucent.ui.glass.LiquidGlassCard
-import com.lienche.lucent.ui.glass.LiquidGlassChip
 import com.lienche.lucent.ui.theme.LocalLucentColors
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -49,57 +53,121 @@ import java.util.Locale
 @Composable
 fun HistoryScreen(
     records: List<HistoryRecord>,
+    selectedFilter: HistoryFilter,
+    onSelectFilter: (HistoryFilter) -> Unit,
     onSelectRecord: (HistoryRecord) -> Unit,
     onQuickDownload: (HistoryRecord) -> Unit,
     onDeleteRecord: (String) -> Unit,
-    onClearAll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLucentColors.current
+    val haptic = LocalHapticFeedback.current
+
+    val counts = remember(records) {
+        mapOf(
+            HistoryFilter.ALL to records.size,
+            HistoryFilter.DOUYIN to records.count { it.media.platform == MediaPlatform.DOUYIN },
+            HistoryFilter.XIAOHONGSHU to records.count { it.media.platform == MediaPlatform.XIAOHONGSHU },
+            HistoryFilter.SAVED to records.count { it.savedToGallery },
+        )
+    }
+
+    val filteredRecords = remember(records, selectedFilter) {
+        when (selectedFilter) {
+            HistoryFilter.ALL -> records
+            HistoryFilter.DOUYIN -> records.filter { it.media.platform == MediaPlatform.DOUYIN }
+            HistoryFilter.XIAOHONGSHU -> records.filter { it.media.platform == MediaPlatform.XIAOHONGSHU }
+            HistoryFilter.SAVED -> records.filter { it.savedToGallery }
+        }
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
+            .statusBarsPadding()
             .padding(horizontal = 20.dp)
-            .padding(top = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(top = 82.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Row(
+        // --- Platform & Status Category Filter Strip ---
+        LiquidGlassCard(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            cornerRadius = 22.dp,
+            blurRadius = 8.dp,
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "解析记录",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = colors.textPrimary,
-                )
-                Text(
-                    text = "共保存 ${records.size} 条本地记录",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
-                )
-            }
-
-            if (records.isNotEmpty()) {
-                LiquidGlassChip(onClick = onClearAll, accentTint = colors.dangerRed) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = "清空记录",
-                        tint = colors.dangerRed,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Text(
-                        text = "清空",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.textPrimary,
-                    )
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items(HistoryFilter.entries) { filter ->
+                    val isSelected = selectedFilter == filter
+                    val count = counts[filter] ?: 0
+                    val accent = when (filter) {
+                        HistoryFilter.XIAOHONGSHU -> colors.accentRose
+                        HistoryFilter.SAVED -> colors.accentEmerald
+                        else -> colors.accentCyan
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                if (isSelected) {
+                                    accent.copy(alpha = if (colors.isDark) 0.26f else 0.20f)
+                                } else {
+                                    Color.Transparent
+                                },
+                            )
+                            .border(
+                                width = if (isSelected) 1.1.dp else 0.8.dp,
+                                color = if (isSelected) {
+                                    accent.copy(alpha = 0.82f)
+                                } else {
+                                    colors.glassRimTop.copy(alpha = 0.16f)
+                                },
+                                shape = RoundedCornerShape(50),
+                            )
+                            .clickable {
+                                if (!isSelected) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelectFilter(filter)
+                                }
+                            }
+                            .padding(horizontal = 13.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = filter.label,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            ),
+                            color = if (isSelected) colors.textPrimary else colors.textSecondary,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    if (isSelected) accent.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.10f),
+                                )
+                                .padding(horizontal = 6.dp, vertical = 1.dp),
+                        ) {
+                            Text(
+                                text = count.toString(),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (isSelected) colors.textPrimary else colors.textMuted,
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        if (records.isEmpty()) {
+        if (filteredRecords.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -132,13 +200,19 @@ fun HistoryScreen(
                                 modifier = Modifier.size(28.dp),
                             )
                         }
+                        val emptyTitle = when (selectedFilter) {
+                            HistoryFilter.ALL -> "暂无解析记录"
+                            HistoryFilter.DOUYIN -> "暂无抖音解析记录"
+                            HistoryFilter.XIAOHONGSHU -> "暂无小红书解析记录"
+                            HistoryFilter.SAVED -> "暂无已存入相册的作品"
+                        }
                         Text(
-                            text = "暂无解析记录",
+                            text = emptyTitle,
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.textPrimary,
                         )
                         Text(
-                            text = "你在首页解析过的抖音与小红书无水印作品将自动沉淀在这里，方便随时回看或再次保存到相册",
+                            text = "在首页解析抖音或小红书作品后将自动归档，点击任意卡片即可回看或重新选档下载",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary,
                         )
@@ -151,7 +225,7 @@ fun HistoryScreen(
                 contentPadding = PaddingValues(bottom = 128.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(records, key = { it.media.awemeId }) { record ->
+                items(filteredRecords, key = { it.media.awemeId }) { record ->
                     HistoryGlassRow(
                         record = record,
                         onClick = { onSelectRecord(record) },

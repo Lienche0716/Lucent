@@ -33,8 +33,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -53,6 +55,7 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.ModeComment
@@ -60,7 +63,6 @@ import androidx.compose.material.icons.rounded.MotionPhotosOn
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -76,16 +78,18 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.lienche.lucent.BuildConfig
 import com.lienche.lucent.data.DouyinMedia
 import com.lienche.lucent.data.MediaPlatform
 import com.lienche.lucent.data.MediaType
+import com.lienche.lucent.data.VideoQualityOption
 import com.lienche.lucent.data.formatCompactCount
 import com.lienche.lucent.ui.glass.LiquidGlassButton
 import com.lienche.lucent.ui.glass.LiquidGlassCard
@@ -99,6 +103,7 @@ fun ParseScreen(
     onPasteFromClipboard: () -> Unit,
     onClearInput: () -> Unit,
     onParseClick: () -> Unit,
+    onSelectQuality: (VideoQualityOption) -> Unit,
     onAcceptClipboardSuggestion: () -> Unit,
     onDismissClipboardSuggestion: () -> Unit,
     onSaveToGallery: () -> Unit,
@@ -109,7 +114,6 @@ fun ParseScreen(
     onCopyDirectUrl: (String) -> Unit,
     onShareUrl: (String) -> Unit,
     onPreviewVideo: (DouyinMedia) -> Unit,
-    onOpenUpdateDialog: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLucentColors.current
@@ -119,67 +123,11 @@ fun ParseScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
+            .statusBarsPadding()
             .padding(horizontal = 20.dp)
-            .padding(top = 12.dp, bottom = 128.dp),
+            .padding(top = 82.dp, bottom = 128.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        // --- Top Brand Header ---
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = "琉璃",
-                        style = MaterialTheme.typography.displaySmall,
-                        color = colors.textPrimary,
-                    )
-                    Text(
-                        text = "Lucent",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Normal),
-                        color = colors.accentCyan,
-                    )
-                }
-                Text(
-                    text = "抖音 · 小红书 无水印原画解析",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
-                )
-            }
-
-            if (uiState.hasAvailableUpdate) {
-                LiquidGlassChip(
-                    onClick = onOpenUpdateDialog,
-                    accentTint = colors.accentRose,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SystemUpdateAlt,
-                        contentDescription = "有新版本",
-                        tint = colors.accentRose,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Text(
-                        text = "发现新版",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.textPrimary,
-                    )
-                }
-            } else {
-                LiquidGlassChip {
-                    Text(
-                        text = "v${BuildConfig.VERSION_NAME}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.textSecondary,
-                    )
-                }
-            }
-        }
-
         // --- Smart Clipboard Detection Banner ---
         AnimatedVisibility(
             visible = !uiState.clipboardSuggestion.isNullOrBlank(),
@@ -226,6 +174,8 @@ fun ParseScreen(
                             text = "检测到剪贴板中的${platformName}链接 · 点击一键解析",
                             style = MaterialTheme.typography.labelLarge,
                             color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = uiState.clipboardSuggestion.orEmpty(),
@@ -301,7 +251,7 @@ fun ParseScreen(
                 ) {
                     if (uiState.inputText.isEmpty()) {
                         Text(
-                            text = "支持抖音（v.douyin.com）与小红书（xhslink.com / xiaohongshu.com）\n自动去除水印，支持高清视频、原图图集与实况",
+                            text = "支持抖音（v.douyin.com）与小红书（xhslink.com / xiaohongshu.com）\n自动去除水印，支持多档位画质下载与高清图集",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textMuted,
                         )
@@ -318,9 +268,10 @@ fun ParseScreen(
                     )
                 }
 
+                // Single-line guaranteed action bar (fixed "立即解析" wrap bug!)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     LiquidGlassChip(onClick = onPasteFromClipboard) {
@@ -334,6 +285,8 @@ fun ParseScreen(
                             text = "粘贴",
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.textPrimary,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
 
@@ -349,6 +302,8 @@ fun ParseScreen(
                                 text = "清空",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.textSecondary,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
                     }
@@ -360,11 +315,11 @@ fun ParseScreen(
                         onClick = onParseClick,
                         enabled = !isParsing,
                         accentTint = colors.accentCyan,
-                        height = 46.dp,
+                        height = 44.dp,
                     ) {
                         if (isParsing) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(17.dp),
+                                modifier = Modifier.size(16.dp),
                                 strokeWidth = 2.dp,
                                 color = colors.textPrimary,
                             )
@@ -372,18 +327,22 @@ fun ParseScreen(
                                 text = "解析中",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.textPrimary,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         } else {
                             Icon(
                                 imageVector = Icons.Rounded.AutoAwesome,
                                 contentDescription = null,
                                 tint = colors.textPrimary,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(17.dp),
                             )
                             Text(
                                 text = "立即解析",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.textPrimary,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
                     }
@@ -391,7 +350,7 @@ fun ParseScreen(
             }
         }
 
-        // --- Parse Result Showcase with Spring Choreography ---
+        // --- Parse Result Showcase ---
         AnimatedContent(
             targetState = uiState.parseState,
             transitionSpec = {
@@ -401,12 +360,8 @@ fun ParseScreen(
             label = "parse_result_content",
         ) { state ->
             when (state) {
-                is ParseUiState.Idle -> {
-                    WelcomeGuideCard()
-                }
-                is ParseUiState.Parsing -> {
-                    ParsingGlassSkeletonCard(platformHint = state.platformHint)
-                }
+                is ParseUiState.Idle -> WelcomeGuideCard()
+                is ParseUiState.Parsing -> ParsingGlassSkeletonCard(platformHint = state.platformHint)
                 is ParseUiState.Error -> {
                     LiquidGlassCard(
                         modifier = Modifier.fillMaxWidth(),
@@ -444,6 +399,8 @@ fun ParseScreen(
                 is ParseUiState.Success -> {
                     ParsedMediaResultCard(
                         media = state.media,
+                        selectedQuality = uiState.selectedQualityOption,
+                        onSelectQuality = onSelectQuality,
                         downloadState = uiState.downloadState,
                         onSaveToGallery = onSaveToGallery,
                         onCancelDownload = onCancelDownload,
@@ -473,6 +430,8 @@ private fun PlatformMiniTag(label: String, accent: Color) {
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
             color = accent,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }
@@ -556,6 +515,8 @@ private fun ParsingGlassSkeletonCard(platformHint: MediaPlatform?) {
 @Composable
 private fun ParsedMediaResultCard(
     media: DouyinMedia,
+    selectedQuality: VideoQualityOption?,
+    onSelectQuality: (VideoQualityOption) -> Unit,
     downloadState: DownloadUiState,
     onSaveToGallery: () -> Unit,
     onCancelDownload: () -> Unit,
@@ -567,7 +528,10 @@ private fun ParsedMediaResultCard(
     onPreviewVideo: () -> Unit,
 ) {
     val colors = LocalLucentColors.current
+    val haptic = LocalHapticFeedback.current
     val platformAccent = if (media.platform == MediaPlatform.XIAOHONGSHU) colors.accentRose else colors.accentCyan
+    val qualities = media.effectiveQualityOptions
+    val activeUrl = selectedQuality?.url?.takeIf { it.isNotBlank() } ?: media.videoUrl
 
     LiquidGlassCard(
         modifier = Modifier
@@ -581,7 +545,7 @@ private fun ParsedMediaResultCard(
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // --- Cover / Photo Carousel Visual Hero ---
+            // --- Cover / Photo Carousel Hero ---
             if (media.type == MediaType.VIDEO) {
                 Box(
                     modifier = Modifier
@@ -648,7 +612,6 @@ private fun ParsedMediaResultCard(
                     }
                 }
             } else {
-                // Photo Carousel (图文) Horizontal Gallery
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -777,6 +740,8 @@ private fun ParsedMediaResultCard(
                         text = media.engineUsed,
                         style = MaterialTheme.typography.labelSmall,
                         color = platformAccent,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
@@ -843,7 +808,95 @@ private fun ParsedMediaResultCard(
                 }
             }
 
+            // --- Resolution / Quality Tier Picker (when Video has multiple quality tiers!) ---
+            if (media.type == MediaType.VIDEO && qualities.size > 1) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.HighQuality,
+                            contentDescription = null,
+                            tint = platformAccent,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "下载画质档位",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.textPrimary,
+                        )
+                        selectedQuality?.subLabel?.takeIf { it.isNotBlank() }?.let { sub ->
+                            Text(
+                                text = "· $sub",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textMuted,
+                            )
+                        }
+                    }
+
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(qualities, key = { it.id }) { option ->
+                            val isSelected = selectedQuality?.id == option.id
+                            Column(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(
+                                        if (isSelected) {
+                                            platformAccent.copy(alpha = if (colors.isDark) 0.24f else 0.18f)
+                                        } else {
+                                            colors.glassInputFill
+                                        },
+                                    )
+                                    .border(
+                                        width = if (isSelected) 1.3.dp else 0.9.dp,
+                                        color = if (isSelected) {
+                                            platformAccent.copy(alpha = 0.85f)
+                                        } else {
+                                            colors.glassRimTop.copy(alpha = 0.20f)
+                                        },
+                                        shape = RoundedCornerShape(16.dp),
+                                    )
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelectQuality(option)
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = option.label,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    ),
+                                    color = if (isSelected) colors.textPrimary else colors.textSecondary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                                if (option.subLabel.isNotBlank()) {
+                                    Text(
+                                        text = option.subLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isSelected) platformAccent else colors.textMuted,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // --- Download & Gallery Saving Area ---
+            val downloadButtonLabel = if (media.type == MediaType.VIDEO) {
+                val tier = selectedQuality?.label?.takeIf { it.isNotBlank() }
+                if (tier != null) "下载 $tier 无水印到相册" else "下载无水印视频到相册"
+            } else {
+                "一键保存全部 ${media.imageUrls.size} 张原图到相册"
+            }
+
             when (downloadState) {
                 is DownloadUiState.Downloading -> {
                     val animProgress by animateFloatAsState(
@@ -953,6 +1006,8 @@ private fun ParsedMediaResultCard(
                                 text = "再次保存到相册",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.textPrimary,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
                     }
@@ -979,6 +1034,8 @@ private fun ParsedMediaResultCard(
                                 text = "重试保存到相册",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.textPrimary,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
                     }
@@ -997,13 +1054,11 @@ private fun ParsedMediaResultCard(
                             modifier = Modifier.size(20.dp),
                         )
                         Text(
-                            text = if (media.type == MediaType.VIDEO) {
-                                "下载无水印视频到相册"
-                            } else {
-                                "一键保存全部 ${media.imageUrls.size} 张原图到相册"
-                            },
+                            text = downloadButtonLabel,
                             style = MaterialTheme.typography.labelLarge,
                             color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -1020,18 +1075,18 @@ private fun ParsedMediaResultCard(
                                 tint = colors.accentCyan,
                                 modifier = Modifier.size(15.dp),
                             )
-                            Text("原画预览", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary)
+                            Text("原画预览", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary, maxLines = 1)
                         }
                     }
                     item {
-                        LiquidGlassChip(onClick = { onCopyDirectUrl(media.videoUrl) }) {
+                        LiquidGlassChip(onClick = { onCopyDirectUrl(activeUrl) }) {
                             Icon(
                                 imageVector = Icons.Rounded.ContentCopy,
                                 contentDescription = null,
                                 tint = colors.textPrimary,
                                 modifier = Modifier.size(14.dp),
                             )
-                            Text("复制无水印直链", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary)
+                            Text("复制无水印直链", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary, maxLines = 1)
                         }
                     }
                 }
@@ -1048,6 +1103,7 @@ private fun ParsedMediaResultCard(
                                 "保存 ${media.livePhotoVideoUrls.size} 条实况视频",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.textPrimary,
+                                maxLines = 1,
                             )
                         }
                     }
@@ -1061,12 +1117,12 @@ private fun ParsedMediaResultCard(
                                 tint = colors.accentViolet,
                                 modifier = Modifier.size(14.dp),
                             )
-                            Text("保存封面", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary)
+                            Text("保存封面", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary, maxLines = 1)
                         }
                     }
                 }
                 item {
-                    val targetShare = if (media.type == MediaType.VIDEO) media.videoUrl else media.resolvedUrl
+                    val targetShare = if (media.type == MediaType.VIDEO) activeUrl else media.resolvedUrl
                     LiquidGlassChip(onClick = { onShareUrl(targetShare) }) {
                         Icon(
                             imageVector = Icons.Rounded.Share,
@@ -1074,7 +1130,7 @@ private fun ParsedMediaResultCard(
                             tint = colors.accentRose,
                             modifier = Modifier.size(14.dp),
                         )
-                        Text("分享直链", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary)
+                        Text("分享直链", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary, maxLines = 1)
                     }
                 }
             }
@@ -1099,7 +1155,9 @@ private fun MediaOverlayBadge(
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = if (accent != null) Color.White else Color.White,
+            color = Color.White,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }
@@ -1129,13 +1187,13 @@ private fun WelcomeGuideCard() {
             )
             GuideStepRow(
                 step = "02",
-                title = "直连剥离水印 · 高清原画",
-                desc = "自动匹配最高画质无水印视频、小红书无水印原图图集及实况 Live 动态",
+                title = "自由选择清晰度档位",
+                desc = "自动识别 4K / 2K / 1080P / 720P 多档位无水印视频流、高清图集与实况",
             )
             GuideStepRow(
                 step = "03",
                 title = "一键直存系统相册",
-                desc = "原生写入 Movies/Lucent 与 Pictures/Lucent，底部液态玻璃导航栏支持滑动切换",
+                desc = "原生写入 Movies/Lucent 与 Pictures/Lucent，解析记录支持按平台分类回顾",
             )
         }
     }

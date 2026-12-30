@@ -18,6 +18,25 @@ enum class MediaType {
 }
 
 @Serializable
+data class VideoQualityOption(
+    val id: String,
+    val label: String,
+    val resolutionText: String = "",
+    val width: Int = 0,
+    val height: Int = 0,
+    val bitrate: Long = 0L,
+    val fileSizeBytes: Long = 0L,
+    val url: String,
+    val backupUrls: List<String> = emptyList(),
+) {
+    val subLabel: String
+        get() = buildList {
+            if (resolutionText.isNotBlank()) add(resolutionText)
+            if (fileSizeBytes > 0L) add(formatFileSize(fileSizeBytes))
+        }.joinToString(" · ")
+}
+
+@Serializable
 data class DouyinMedia(
     val awemeId: String,
     val originalUrl: String,
@@ -31,6 +50,7 @@ data class DouyinMedia(
     val coverUrl: String = "",
     val videoUrl: String = "",
     val backupVideoUrls: List<String> = emptyList(),
+    val qualityOptions: List<VideoQualityOption> = emptyList(),
     val imageUrls: List<String> = emptyList(),
     val backupImageUrls: List<String> = emptyList(),
     val livePhotoVideoUrls: List<String> = emptyList(),
@@ -46,6 +66,25 @@ data class DouyinMedia(
     val engineUsed: String = "直连引擎",
     val parsedAtMillis: Long = System.currentTimeMillis(),
 ) {
+    val effectiveQualityOptions: List<VideoQualityOption>
+        get() = if (qualityOptions.isNotEmpty()) {
+            qualityOptions
+        } else if (type == MediaType.VIDEO && videoUrl.isNotBlank()) {
+            listOf(
+                VideoQualityOption(
+                    id = "original",
+                    label = qualityTierLabel(width, height),
+                    resolutionText = if (width > 0 && height > 0) "${width}×${height}" else "",
+                    width = width,
+                    height = height,
+                    url = videoUrl,
+                    backupUrls = backupVideoUrls,
+                ),
+            )
+        } else {
+            emptyList()
+        }
+
     val resolutionLabel: String
         get() = when {
             width > 0 && height > 0 -> "${minOf(width, height)}p · ${width}×${height}"
@@ -60,6 +99,19 @@ data class DouyinMedia(
             val s = totalSec % 60
             return "%d:%02d".format(m, s)
         }
+}
+
+fun qualityTierLabel(width: Int, height: Int): String {
+    val shortEdge = if (width > 0 && height > 0) minOf(width, height) else 0
+    return when {
+        shortEdge >= 2100 -> "4K 原画"
+        shortEdge >= 1400 -> "2K 臻彩"
+        shortEdge >= 1000 -> "1080P 超清"
+        shortEdge >= 700 -> "720P 高清"
+        shortEdge >= 480 -> "540P 流畅"
+        shortEdge > 0 -> "${shortEdge}P"
+        else -> "原画无水印"
+    }
 }
 
 @Serializable

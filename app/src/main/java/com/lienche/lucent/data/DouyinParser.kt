@@ -462,45 +462,141 @@ class DouyinParser(
             )
         }
 
-        // Video extraction: collect no-watermark candidates ordered by quality
+        // Video extraction: collect rich multi-resolution quality options + flat candidates
         val candidates = LinkedHashSet<String>()
+        val qualityByTier = LinkedHashMap<String, VideoQualityOption>()
 
-        if (preferHdStream) {
-            val bitRates = videoObj?.get("bit_rate") as? JsonArray
-            val sortedBitRates = bitRates
-                ?.mapNotNull { it as? JsonObject }
-                ?.sortedByDescending { br ->
-                    val playAddr = br["play_addr"] as? JsonObject
-                    val h = playAddr?.intVal("height") ?: 0
-                    val bitRateVal = br.longVal("bit_rate") ?: 0L
-                    h * 1_000_000_000L + bitRateVal
-                }
-                .orEmpty()
+        val bitRates = videoObj?.get("bit_rate") as? JsonArray
+        val sortedBitRates = bitRates
+            ?.mapNotNull { it as? JsonObject }
+            ?.sortedByDescending { br ->
+                val brPlay = br["play_addr"] as? JsonObject
+                val w = brPlay?.intVal("width") ?: 0
+                val h = brPlay?.intVal("height") ?: 0
+                val shortEdge = if (w > 0 && h > 0) minOf(w, h) else maxOf(w, h)
+                val bitRateVal = br.longVal("bit_rate") ?: 0L
+                shortEdge * 1_000_000_000L + bitRateVal
+            }
+            .orEmpty()
 
-            sortedBitRates.forEach { br ->
-                val playAddr = br["play_addr"] as? JsonObject
-                playAddr?.get("url_list")?.asStringList()?.forEach { rawUrl ->
-                    candidates.add(toWatermarkFreeUrl(rawUrl))
-                }
+        sortedBitRates.forEach { br ->
+            val brPlay = br["play_addr"] as? JsonObject ?: return@forEach
+            val urls = brPlay["url_list"]?.asStringList()?.map { toWatermarkFreeUrl(it) }?.filter { it.isNotBlank() }.orEmpty()
+            if (urls.isEmpty()) return@forEach
+            urls.forEach { candidates.add(it) }
+
+            val w = brPlay.intVal("width") ?: 0
+            val h = brPlay.intVal("height") ?: 0
+            val shortEdge = if (w > 0 && h > 0) minOf(w, h) else maxOf(w, h)
+            val tierId = when {
+                shortEdge >= 2100 -> "2160p"
+                shortEdge >= 1400 -> "1440p"
+                shortEdge >= 1000 -> "1080p"
+                shortEdge >= 700 -> "720p"
+                shortEdge >= 480 -> "540p"
+                shortEdge > 0 -> "${shortEdge}p"
+                else -> br.str("gear_name").ifBlank { "original" }
+            }
+            val dataSize = brPlay.longVal("data_size") ?: 0L
+            val bitrateVal = br.longVal("bit_rate") ?: 0L
+            val existing = qualityByTier[tierId]
+            if (existing == null || bitrateVal > existing.bitrate) {
+                qualityByTier[tierId] = VideoQualityOption(
+                    id = tierId,
+                    label = qualityTierLabel(w, h),
+                    resolutionText = if (w > 0 && h > 0) "${w}×${h}" else "",
+                    width = w,
+                    height = h,
+                    bitrate = bitrateVal,
+                    fileSizeBytes = dataSize,
+                    url = urls.first(),
+                    backupUrls = urls.drop(1),
+                )
             }
         }
 
         val playAddr = videoObj?.get("play_addr") as? JsonObject
         val uri = playAddr?.str("uri").orEmpty()
-        playAddr?.get("url_list")?.asStringList()?.forEach { rawUrl ->
-            candidates.add(toWatermarkFreeUrl(rawUrl))
-        }
-        if (uri.isNotBlank()) {
-            val ratio = if (preferHdStream) "1080p" else "720p"
-            candidates.add("https://www.iesdouyin.com/aweme/v1/play/?video_id=$uri&ratio=$ratio&line=0")
-        }
-
-        val cleanCandidates = candidates.filter { it.isNotBlank() }
-        if (cleanCandidates.isEmpty()) return null
+        val mainPlayUrls = playAddr?.get("url_list")?.asStringList()
+            ?.map { toWatermarkFreeUrl(it) }?.filter { it.isNotBlank() }.orEmpty()
+        mainPlayUrls.forEach { candidates.add(it) }
 
         val durationMs = videoObj?.longVal("duration") ?: item.longVal("duration") ?: 0L
         val width = playAddr?.intVal("width") ?: videoObj?.intVal("width") ?: 0
         val height = playAddr?.intVal("height") ?: videoObj?.intVal("height") ?: 0
+        val mainDataSize = playAddr?.longVal("data_size") ?: 0L
+        val nativeShortEdge = if (width > 0 && height > 0) minOf(width, height) else maxOf(width, height)
+
+        if (mainPlayUrls.isNotEmpty() && qualityByTier.isEmpty()) {
+            val nativeId = when {
+                nativeShortEdge >= 2100 -> "2160p"
+                nativeShortEdge >= 1400 -> "1440p"
+                nativeShortEdge >= 1000 -> "1080p"
+                nativeShortEdge >= 700 -> "720p"
+                else -> "original"
+            }
+            qualityByTier[nativeId] = VideoQualityOption(
+                id = nativeId,
+                label = qualityTierLabel(width, height),
+                resolutionText = if (width > 0 && height > 0) "${width}×${height}" else "",
+                width = width,
+                height = height,
+                fileSizeBytes = mainDataSize,
+                url = mainPlayUrls.first(),
+                backupUrls = mainPlayUrls.drop(1),
+            )
+        }
+
+        // For high-resolution Douyin videos (e.g. 4K / 2K / 1080p) where SSR only returns a single play_addr,
+        // also provide selectable lower resolution tiers via Douyin's official `ratio=` endpoint with native fallback.
+        if (uri.isNotBlank()) {
+            val ratioSpecs = listOf(
+                Triple(1080, "1080p", "1080P 超清"),
+                Triple(720, "720p", "720P 高清"),
+                Triple(540, "540p", "540P 省流"),
+            )
+            val fallbackUrls = mainPlayUrls
+            for ((edgeThreshold, ratioKey, label) in ratioSpecs) {
+                val ratioUrl = "https://www.iesdouyin.com/aweme/v1/play/?video_id=$uri&ratio=$ratioKey&line=0"
+                if (ratioKey == "1080p" && preferHdStream) {
+                    candidates.add(ratioUrl)
+                }
+                val shouldOfferTier = (nativeShortEdge == 0 && ratioKey == "1080p") ||
+                    (nativeShortEdge > edgeThreshold + 80)
+                if (shouldOfferTier && !qualityByTier.containsKey(ratioKey)) {
+                    qualityByTier[ratioKey] = VideoQualityOption(
+                        id = ratioKey,
+                        label = label,
+                        resolutionText = ratioKey.uppercase(),
+                        width = if (width >= height) (edgeThreshold * 16 / 9) else edgeThreshold,
+                        height = if (height >= width) (edgeThreshold * 16 / 9) else edgeThreshold,
+                        url = ratioUrl,
+                        backupUrls = fallbackUrls,
+                    )
+                }
+            }
+            if (candidates.isEmpty()) {
+                val ratio = if (preferHdStream) "1080p" else "720p"
+                candidates.add("https://www.iesdouyin.com/aweme/v1/play/?video_id=$uri&ratio=$ratio&line=0")
+            }
+        }
+
+        val orderedQualities = qualityByTier.values
+            .sortedByDescending { q ->
+                val short = if (q.width > 0 && q.height > 0) minOf(q.width, q.height) else maxOf(q.width, q.height)
+                short * 1_000_000_000L + q.bitrate
+            }
+
+        val cleanCandidates = buildList {
+            if (preferHdStream) {
+                orderedQualities.firstOrNull()?.let { add(it.url) }
+            }
+            addAll(candidates)
+        }.distinct().filter { it.isNotBlank() }
+        if (cleanCandidates.isEmpty()) return null
+
+        val topWidth = orderedQualities.firstOrNull()?.width?.takeIf { it > 0 } ?: width
+        val topHeight = orderedQualities.firstOrNull()?.height?.takeIf { it > 0 } ?: height
 
         return DouyinMedia(
             awemeId = id,
@@ -514,11 +610,12 @@ class DouyinParser(
             coverUrl = normalizeHttps(coverUrl),
             videoUrl = cleanCandidates.first(),
             backupVideoUrls = cleanCandidates.drop(1),
+            qualityOptions = orderedQualities,
             musicTitle = musicTitle,
             musicUrl = normalizeHttps(musicUrl),
             durationMs = durationMs,
-            width = width,
-            height = height,
+            width = topWidth,
+            height = topHeight,
             likeCount = likeCount,
             commentCount = commentCount,
             shareCount = shareCount,

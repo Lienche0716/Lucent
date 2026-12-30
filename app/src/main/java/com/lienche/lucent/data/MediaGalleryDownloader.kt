@@ -48,9 +48,14 @@ class MediaGalleryDownloader(
 
     suspend fun saveVideoToGallery(
         media: DouyinMedia,
+        selectedQuality: VideoQualityOption? = null,
         onProgress: (DownloadProgress) -> Unit,
     ): SavedMediaResult = withContext(Dispatchers.IO) {
         val urls = buildList {
+            if (selectedQuality != null) {
+                if (selectedQuality.url.isNotBlank()) add(selectedQuality.url)
+                addAll(selectedQuality.backupUrls.filter { it.isNotBlank() })
+            }
             if (media.videoUrl.isNotBlank()) add(media.videoUrl)
             addAll(media.backupVideoUrls.filter { it.isNotBlank() })
         }.distinct()
@@ -61,6 +66,8 @@ class MediaGalleryDownloader(
 
         val ua = media.userAgent.ifBlank { DouyinParser.randomMobileUserAgent() }
         val referer = media.platform.referer
+        val qualitySuffix = selectedQuality?.id?.takeIf { it.isNotBlank() && it != "original" }?.let { "_$it" }.orEmpty()
+        val qualityHint = selectedQuality?.label?.let { " ($it)" }.orEmpty()
         var lastError: Exception? = null
 
         for ((idx, candidateUrl) in urls.withIndex()) {
@@ -69,12 +76,12 @@ class MediaGalleryDownloader(
                 onProgress(
                     DownloadProgress(
                         fraction = 0f,
-                        statusText = if (idx == 0) "正在连接高清无水印视频流..." else "切换备用线路 (${idx + 1}/${urls.size})...",
+                        statusText = if (idx == 0) "正在连接无水印视频流$qualityHint..." else "切换备用线路 (${idx + 1}/${urls.size})...",
                     ),
                 )
                 return@withContext streamVideoUrlToGallery(
                     videoUrl = candidateUrl,
-                    fileBaseName = media.safeFileName,
+                    fileBaseName = "${media.safeFileName}$qualitySuffix",
                     userAgent = ua,
                     referer = referer,
                     onProgress = onProgress,

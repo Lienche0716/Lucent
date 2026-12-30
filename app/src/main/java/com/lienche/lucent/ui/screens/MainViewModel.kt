@@ -18,6 +18,7 @@ import com.lienche.lucent.data.MediaType
 import com.lienche.lucent.data.SavedMediaResult
 import com.lienche.lucent.data.UnifiedMediaParser
 import com.lienche.lucent.data.UpdateCheckResult
+import com.lienche.lucent.data.VideoQualityOption
 import com.lienche.lucent.data.WebViewFallbackExtractor
 import com.lienche.lucent.data.XiaohongshuParser
 import com.lienche.lucent.ui.theme.ThemeMode
@@ -31,6 +32,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+
+enum class HistoryFilter(val label: String) {
+    ALL("全部"),
+    DOUYIN("抖音"),
+    XIAOHONGSHU("小红书"),
+    SAVED("已存相册"),
+}
 
 sealed class ParseUiState {
     data object Idle : ParseUiState()
@@ -62,8 +70,10 @@ data class LucentUiState(
     val clipboardSuggestion: String? = null,
     val clipboardPlatform: MediaPlatform? = null,
     val parseState: ParseUiState = ParseUiState.Idle,
+    val selectedQualityId: String? = null,
     val downloadState: DownloadUiState = DownloadUiState.Idle,
     val history: List<HistoryRecord> = emptyList(),
+    val historyFilter: HistoryFilter = HistoryFilter.ALL,
     val settings: AppSettings = AppSettings(),
     val updateState: UpdateUiState = UpdateUiState.Idle,
     val showUpdateDialog: Boolean = false,
@@ -73,6 +83,14 @@ data class LucentUiState(
 ) {
     val activeCoverForAurora: String?
         get() = (parseState as? ParseUiState.Success)?.media?.coverUrl?.takeIf { it.isNotBlank() }
+
+    val selectedQualityOption: VideoQualityOption?
+        get() {
+            val media = (parseState as? ParseUiState.Success)?.media ?: return null
+            val options = media.effectiveQualityOptions
+            if (options.isEmpty()) return null
+            return options.firstOrNull { it.id == selectedQualityId } ?: options.first()
+        }
 
     val hasAvailableUpdate: Boolean
         get() = updateState is UpdateUiState.Available ||
@@ -130,6 +148,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(selectedTab = index.coerceIn(0, 2)) }
     }
 
+    fun setHistoryFilter(filter: HistoryFilter) {
+        _uiState.update { it.copy(historyFilter = filter) }
+    }
+
+    fun selectQuality(option: VideoQualityOption) {
+        _uiState.update {
+            it.copy(
+                selectedQualityId = option.id,
+                downloadState = if (it.downloadState is DownloadUiState.Success) DownloadUiState.Idle else it.downloadState,
+            )
+        }
+    }
+
     fun onInputChanged(text: String) {
         _uiState.update { it.copy(inputText = text) }
     }
@@ -141,6 +172,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 inputText = "",
                 parseState = ParseUiState.Idle,
+                selectedQualityId = null,
                 downloadState = DownloadUiState.Idle,
             )
         }
@@ -206,6 +238,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 parseState = ParseUiState.Parsing(platformHint),
+                selectedQualityId = null,
                 downloadState = DownloadUiState.Idle,
             )
         }
@@ -218,8 +251,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     enableFallbackApis = settings.enableFallbackApis,
                 )
                 upsertHistory(media, saved = false)
+                val defaultQualityId = media.effectiveQualityOptions.firstOrNull()?.id
                 _uiState.update {
-                    it.copy(parseState = ParseUiState.Success(media))
+                    it.copy(
+                        parseState = ParseUiState.Success(media),
+                        selectedQualityId = defaultQualityId,
+                    )
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -231,9 +268,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun saveMediaToGallery(media: DouyinMedia) {
+    fun saveMediaToGallery(media: DouyinMedia, explicitQuality: VideoQualityOption? = null) {
         if (_uiState.value.downloadState is DownloadUiState.Downloading) return
         downloadJob?.cancel()
+
+        val chosenQuality = explicitQuality
+            ?: if ((_uiState.value.parseState as? ParseUiState.Success)?.media?.awemeId == media.awemeId) {
+                _uiState.value.selectedQualityOption
+            } else {
+                media.effectiveQualityOptions.firstOrNull()
+            }
 
         _uiState.update {
             it.copy(
@@ -246,7 +290,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         downloadJob = viewModelScope.launch {
             try {
                 val result = when (media.type) {
-                    MediaType.VIDEO -> downloader.saveVideoToGallery(media) { progress ->
+                    MediaType.VIDEO -> downloader.saveVideoToGallery(
+                        media = media,
+                        selectedQuality = chosenQuality,
+                    ) { progress ->
                         _uiState.update { it.copy(downloadState = DownloadUiState.Downloading(progress)) }
                     }
                     MediaType.IMAGE_SET -> downloader.saveAllImagesToGallery(media) { progress ->
@@ -255,7 +302,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 upsertHistory(media, saved = true, savedPathHint = result.displayLocation)
                 _uiState.update { it.copy(downloadState = DownloadUiState.Success(result)) }
-                showToast("已保存无水印作品到手机相册")
+                val suffix = chosenQuality?.label?.let { "（$it）" }.orEmpty()
+                showToast("已保存无水印作品${suffix}到手机相册")
             } catch (e: CancellationException) {
                 _uiState.update { it.copy(downloadState = DownloadUiState.Idle) }
                 showToast("已取消下载")
@@ -304,9 +352,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         type = MediaType.VIDEO,
                         videoUrl = url,
                         backupVideoUrls = emptyList(),
+                        qualityOptions = emptyList(),
                         safeFileName = "${media.safeFileName}_live_${idx + 1}",
                     )
-                    downloader.saveVideoToGallery(tempMedia) {}
+                    downloader.saveVideoToGallery(tempMedia, null) {}
                 }
                 showToast("已保存 ${liveUrls.size} 条实况动态视频到相册")
             } catch (e: Exception) {
@@ -322,6 +371,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 selectedTab = 0,
                 inputText = record.media.originalUrl,
                 parseState = ParseUiState.Success(record.media),
+                selectedQualityId = record.media.effectiveQualityOptions.firstOrNull()?.id,
                 downloadState = DownloadUiState.Idle,
             )
         }

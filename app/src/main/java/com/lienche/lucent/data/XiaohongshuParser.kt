@@ -321,9 +321,10 @@ class XiaohongshuParser(
 
         val coverUrl = primaryImages.firstOrNull().orEmpty()
 
-        // Video extraction
+        // Video extraction (with multi-resolution quality options)
         val videoObj = note["video"] as? JsonObject
-        val videoCandidates = extractWatermarkFreeVideoUrls(videoObj, preferHdStream)
+        val qualityOptions = extractWatermarkFreeVideoQualities(videoObj, preferHdStream)
+        val videoCandidates = qualityOptions.flatMap { listOf(it.url) + it.backupUrls }.distinct()
 
         val isVideo = noteType == "video" || (videoCandidates.isNotEmpty() && primaryImages.size <= 1)
 
@@ -333,8 +334,8 @@ class XiaohongshuParser(
             val capa = videoObj?.get("capa") as? JsonObject
             val durationSec = capa?.longVal("duration") ?: videoMeta?.longVal("duration") ?: 0L
             val durationMs = if (durationSec > 10_000L) durationSec else durationSec * 1000L
-            val width = videoMeta?.intVal("width") ?: 0
-            val height = videoMeta?.intVal("height") ?: 0
+            val width = qualityOptions.firstOrNull()?.width?.takeIf { it > 0 } ?: videoMeta?.intVal("width") ?: 0
+            val height = qualityOptions.firstOrNull()?.height?.takeIf { it > 0 } ?: videoMeta?.intVal("height") ?: 0
 
             return DouyinMedia(
                 awemeId = "xhs_$noteId",
@@ -349,6 +350,7 @@ class XiaohongshuParser(
                 coverUrl = coverUrl,
                 videoUrl = videoCandidates.first(),
                 backupVideoUrls = videoCandidates.drop(1),
+                qualityOptions = qualityOptions,
                 durationMs = durationMs,
                 width = width,
                 height = height,
@@ -428,45 +430,99 @@ class XiaohongshuParser(
         return null
     }
 
-    private fun extractWatermarkFreeVideoUrls(videoObj: JsonObject?, preferHdStream: Boolean): List<String> {
+    private fun extractWatermarkFreeVideoQualities(
+        videoObj: JsonObject?,
+        preferHdStream: Boolean,
+    ): List<VideoQualityOption> {
         if (videoObj == null) return emptyList()
-        val result = LinkedHashSet<String>()
+        val options = mutableListOf<VideoQualityOption>()
+        val mediaObj = videoObj["media"] as? JsonObject
+        val videoMeta = mediaObj?.get("video") as? JsonObject
+        val metaW = videoMeta?.intVal("width") ?: 0
+        val metaH = videoMeta?.intVal("height") ?: 0
 
-        // 1. Original watermark-free master video key (JoeanAmier/XHS-Downloader gold standard!)
+        // 1. Original watermark-free master video key
         val originKey = (videoObj["consumer"] as? JsonObject)?.str("originVideoKey").orEmpty().trim()
         if (originKey.isNotBlank()) {
             val cleanKey = unescapeUrl(originKey).trimStart('/')
-            result.add("https://sns-video-bd.xhscdn.com/$cleanKey")
-            result.add("https://sns-video-hw.xhscdn.com/$cleanKey")
+            options += VideoQualityOption(
+                id = "origin_master",
+                label = if (metaW > 0 && metaH > 0) "${qualityTierLabel(metaW, metaH)} (原档)" else "原画无水印",
+                resolutionText = if (metaW > 0 && metaH > 0) "${metaW}×${metaH}" else "",
+                width = metaW,
+                height = metaH,
+                bitrate = Long.MAX_VALUE / 2,
+                url = "https://sns-video-bd.xhscdn.com/$cleanKey",
+                backupUrls = listOf("https://sns-video-hw.xhscdn.com/$cleanKey"),
+            )
         }
 
-        // 2. Media stream items sorted by height / bitrate
-        val streamObj = (videoObj["media"] as? JsonObject)?.get("stream") as? JsonObject
+        // 2. Media stream items deduplicated by resolution tier
+        val streamObj = mediaObj?.get("stream") as? JsonObject
+        val tierMap = LinkedHashMap<String, VideoQualityOption>()
         if (streamObj != null) {
             val streamItems = mutableListOf<JsonObject>()
             for (codec in listOf("h264", "h265", "av1")) {
                 val arr = streamObj[codec] as? JsonArray ?: continue
                 arr.mapNotNullTo(streamItems) { it as? JsonObject }
             }
-            val ordered = if (preferHdStream) {
-                streamItems.sortedByDescending { item ->
-                    val h = item.intVal("height") ?: 0
-                    val br = item.longVal("videoBitrate") ?: 0L
-                    h * 1_000_000_000L + br
-                }
-            } else {
-                streamItems
+            val ordered = streamItems.sortedByDescending { item ->
+                val w = item.intVal("width") ?: 0
+                val h = item.intVal("height") ?: 0
+                val short = if (w > 0 && h > 0) minOf(w, h) else maxOf(w, h)
+                val br = item.longVal("videoBitrate") ?: 0L
+                short * 1_000_000_000L + br
             }
             for (item in ordered) {
-                (item["backupUrls"] as? JsonArray)?.forEach { elem ->
-                    val u = unescapeUrl((elem as? JsonPrimitive)?.contentOrNull.orEmpty())
-                    if (u.isNotBlank()) result.add(u)
-                }
+                val backups = (item["backupUrls"] as? JsonArray)?.mapNotNull { elem ->
+                    unescapeUrl((elem as? JsonPrimitive)?.contentOrNull.orEmpty()).takeIf { it.isNotBlank() }
+                }.orEmpty()
                 val master = unescapeUrl(item.str("masterUrl"))
-                if (master.isNotBlank()) result.add(master)
+                val urls = (backups + listOfNotNull(master.takeIf { it.isNotBlank() })).distinct()
+                if (urls.isEmpty()) continue
+
+                val w = item.intVal("width") ?: metaW
+                val h = item.intVal("height") ?: metaH
+                val short = if (w > 0 && h > 0) minOf(w, h) else maxOf(w, h)
+                val tierId = when {
+                    short >= 2100 -> "2160p"
+                    short >= 1400 -> "1440p"
+                    short >= 1000 -> "1080p"
+                    short >= 700 -> "720p"
+                    short >= 480 -> "540p"
+                    short > 0 -> "${short}p"
+                    else -> "stream"
+                }
+                val br = item.longVal("videoBitrate") ?: 0L
+                val size = item.longVal("size") ?: 0L
+                val existing = tierMap[tierId]
+                if (existing == null || br > existing.bitrate) {
+                    tierMap[tierId] = VideoQualityOption(
+                        id = tierId,
+                        label = qualityTierLabel(w, h),
+                        resolutionText = if (w > 0 && h > 0) "${w}×${h}" else "",
+                        width = w,
+                        height = h,
+                        bitrate = br,
+                        fileSizeBytes = size,
+                        url = urls.first(),
+                        backupUrls = urls.drop(1),
+                    )
+                }
             }
         }
-        return result.toList()
+
+        val sortedTiers = if (preferHdStream) {
+            tierMap.values.sortedByDescending { q ->
+                val short = if (q.width > 0 && q.height > 0) minOf(q.width, q.height) else maxOf(q.width, q.height)
+                short * 1_000_000_000L + q.bitrate
+            }
+        } else {
+            tierMap.values.toList()
+        }
+
+        options.addAll(sortedTiers)
+        return options.distinctBy { it.url }
     }
 
     private fun unescapeUrl(raw: String): String {

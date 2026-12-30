@@ -229,11 +229,58 @@ class DouyinParserUnitTest {
     }
 
     @Test
+    fun parseRouterDataJson_synthesizesMultiQualityTiersFor4KVideo() {
+        val sample4k = """
+            {
+              "loaderData": {
+                "video_(id)/page": {
+                  "videoInfoRes": {
+                    "item_list": [{
+                      "aweme_id": "7499999999999999991",
+                      "desc": "4K 桌面端深度评测",
+                      "author": { "nickname": "K森动画" },
+                      "video": {
+                        "duration": 351000,
+                        "width": 3840,
+                        "height": 2160,
+                        "play_addr": {
+                          "uri": "v0200fg100004kdemo",
+                          "width": 3840,
+                          "height": 2160,
+                          "url_list": ["https://aweme.snssdk.com/aweme/v1/playwm/?video_id=v0200fg100004kdemo"]
+                        }
+                      }
+                    }]
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+
+        val media = douyinParser.parseRouterDataJson(
+            routerJson = sample4k,
+            awemeId = "7499999999999999991",
+            originalUrl = "https://v.douyin.com/4kdemo/",
+            resolvedUrl = "https://www.iesdouyin.com/share/video/7499999999999999991/",
+            userAgent = "TestUA",
+            preferHdStream = true,
+            engineUsed = "直连引擎 (SSR)",
+        )
+        assertNotNull(media)
+        val qualities = media!!.effectiveQualityOptions
+        assertTrue(qualities.size >= 4)
+        assertEquals("4K 原画", qualities[0].label)
+        assertEquals("1080P 超清", qualities[1].label)
+        assertEquals("720P 高清", qualities[2].label)
+        assertEquals("540P 省流", qualities[3].label)
+    }
+
+    @Test
     fun semanticVersionComparison_worksCorrectly() {
+        assertTrue(GitHubUpdateManager.compareSemanticVersions("v1.2.0", "1.1.0") > 0)
         assertTrue(GitHubUpdateManager.compareSemanticVersions("v1.1.0", "1.0.0") > 0)
-        assertTrue(GitHubUpdateManager.compareSemanticVersions("v1.2.0", "1.1.9") > 0)
         assertTrue(GitHubUpdateManager.compareSemanticVersions("2.0.0", "1.9.9") > 0)
-        assertEquals(0, GitHubUpdateManager.compareSemanticVersions("v1.1.0", "1.1.0"))
-        assertTrue(GitHubUpdateManager.compareSemanticVersions("1.0.0", "1.1.0") < 0)
+        assertEquals(0, GitHubUpdateManager.compareSemanticVersions("v1.2.0", "1.2.0"))
+        assertTrue(GitHubUpdateManager.compareSemanticVersions("1.1.0", "1.2.0") < 0)
     }
 }

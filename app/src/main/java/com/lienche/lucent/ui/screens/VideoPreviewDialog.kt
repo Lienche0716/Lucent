@@ -41,6 +41,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import com.lienche.lucent.data.DouyinMedia
 import com.lienche.lucent.data.DouyinParser
+import com.lienche.lucent.data.VideoQualityOption
 import com.lienche.lucent.ui.glass.LiquidGlassButton
 import com.lienche.lucent.ui.glass.LiquidGlassCard
 import com.lienche.lucent.ui.theme.LocalLucentColors
@@ -54,13 +55,15 @@ import okhttp3.OkHttpClient
 @Composable
 fun VideoPreviewDialog(
     media: DouyinMedia,
+    selectedQuality: VideoQualityOption? = null,
     onDismiss: () -> Unit,
     onSaveClick: () -> Unit,
 ) {
     val context = LocalContext.current
     val colors = LocalLucentColors.current
+    val playbackUrl = selectedQuality?.url?.takeIf { it.isNotBlank() } ?: media.videoUrl
 
-    val exoPlayer = remember(media.videoUrl) {
+    val exoPlayer = remember(playbackUrl) {
         val okHttp = OkHttpClient.Builder()
             .followRedirects(true)
             .followSslRedirects(true)
@@ -74,7 +77,7 @@ fun VideoPreviewDialog(
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .build()
             .apply {
-                setMediaItem(MediaItem.fromUri(media.videoUrl))
+                setMediaItem(MediaItem.fromUri(playbackUrl))
                 repeatMode = Player.REPEAT_MODE_ONE
                 playWhenReady = true
                 prepare()
@@ -115,8 +118,9 @@ fun VideoPreviewDialog(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            val qualityBadge = selectedQuality?.label?.let { " · $it" }.orEmpty()
                             Text(
-                                text = "${media.platform.displayName} · 无水印原画预览",
+                                text = "${media.platform.displayName}$qualityBadge 无水印预览",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.textPrimary,
                             )
