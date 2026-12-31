@@ -143,6 +143,7 @@ class BilibiliParser {
             resolvedUrl = "https://www.bilibili.com/video/${meta.bvid}" + if (pageNum > 1) "?p=$pageNum" else "",
             type = MediaType.VIDEO,
             title = meta.fullTitle,
+            description = meta.description,
             safeFileName = sanitizeFileName(meta.fullTitle, meta.bvid),
             platform = MediaPlatform.BILIBILI,
             authorName = meta.authorName,
@@ -166,6 +167,7 @@ class BilibiliParser {
         val bvid: String,
         val cid: Long,
         val fullTitle: String,
+        val description: String,
         val authorName: String,
         val authorAvatar: String,
         val coverUrl: String,
@@ -201,11 +203,13 @@ class BilibiliParser {
         val owner = data["owner"] as? JsonObject
         val stat = data["stat"] as? JsonObject
         val dim = (pageObj?.get("dimension") as? JsonObject) ?: (data["dimension"] as? JsonObject)
+        val desc = data.str("desc").trim().takeUnless { it == "-" }.orEmpty()
 
         return BiliViewMeta(
             bvid = bvid,
             cid = cid,
             fullTitle = fullTitle,
+            description = desc,
             authorName = owner?.str("name").orEmpty().ifBlank { "UP主" },
             authorAvatar = owner?.str("face").orEmpty(),
             coverUrl = data.str("pic"),

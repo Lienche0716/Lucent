@@ -1,6 +1,7 @@
 package com.lienche.lucent
 
 import com.lienche.lucent.data.BilibiliParser
+import com.lienche.lucent.data.DouyinMedia
 import com.lienche.lucent.data.DouyinParser
 import com.lienche.lucent.data.GitHubUpdateManager
 import com.lienche.lucent.data.MediaPlatform
@@ -385,11 +386,54 @@ class DouyinParserUnitTest {
     }
 
     @Test
+    fun captionCleaningAndHashtagStripping_workAcrossPlatforms() {
+        // Xiaohongshu [话题] tag cleanup
+        assertEquals(
+            "周末咖啡探店 #上海咖啡 #胶片摄影",
+            xhsParser.cleanXhsHashtags("周末咖啡探店 #上海咖啡[话题]# #胶片摄影[话题]#"),
+        )
+
+        // Bilibili title + description combination
+        val biliViewJson = """
+            {
+              "code": 0,
+              "data": {
+                "bvid": "BV1GJ411x7h7",
+                "cid": 137649199,
+                "title": "液态玻璃动效教程",
+                "desc": "完整工程见评论区\n#Android #Compose",
+                "pic": "https://i0.hdslb.com/cover.jpg",
+                "duration": 180,
+                "owner": { "name": "设计实验室" }
+              }
+            }
+        """.trimIndent()
+        val meta = biliParser.parseViewJson(biliViewJson, 1)
+        assertNotNull(meta)
+        assertEquals("完整工程见评论区\n#Android #Compose", meta!!.description)
+
+        val media = DouyinMedia(
+            awemeId = "bili_test",
+            originalUrl = "https://b23.tv/demo",
+            resolvedUrl = "https://www.bilibili.com/video/BV1GJ411x7h7",
+            type = MediaType.VIDEO,
+            title = meta.fullTitle,
+            description = meta.description,
+            safeFileName = "demo",
+            platform = MediaPlatform.BILIBILI,
+        )
+        assertEquals("液态玻璃动效教程\n\n完整工程见评论区\n#Android #Compose", media.fullCaption)
+        assertTrue(media.hasHashtags)
+        assertEquals("液态玻璃动效教程\n\n完整工程见评论区", media.captionWithoutHashtags)
+    }
+
+    @Test
     fun semanticVersionComparison_worksCorrectly() {
+        assertTrue(GitHubUpdateManager.compareSemanticVersions("v1.4.0", "1.3.0") > 0)
         assertTrue(GitHubUpdateManager.compareSemanticVersions("v1.3.0", "1.2.0") > 0)
         assertTrue(GitHubUpdateManager.compareSemanticVersions("v1.2.0", "1.1.0") > 0)
         assertTrue(GitHubUpdateManager.compareSemanticVersions("2.0.0", "1.9.9") > 0)
-        assertEquals(0, GitHubUpdateManager.compareSemanticVersions("v1.3.0", "1.3.0"))
-        assertTrue(GitHubUpdateManager.compareSemanticVersions("1.2.0", "1.3.0") < 0)
+        assertEquals(0, GitHubUpdateManager.compareSemanticVersions("v1.4.0", "1.4.0"))
+        assertTrue(GitHubUpdateManager.compareSemanticVersions("1.3.0", "1.4.0") < 0)
     }
 }

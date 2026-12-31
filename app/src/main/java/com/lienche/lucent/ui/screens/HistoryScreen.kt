@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Collections
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.History
@@ -56,6 +57,7 @@ fun HistoryScreen(
     selectedFilter: HistoryFilter,
     onSelectFilter: (HistoryFilter) -> Unit,
     onSelectRecord: (HistoryRecord) -> Unit,
+    onCopyCaption: (HistoryRecord) -> Unit,
     onQuickDownload: (HistoryRecord) -> Unit,
     onDeleteRecord: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -237,6 +239,10 @@ fun HistoryScreen(
                     HistoryGlassRow(
                         record = record,
                         onClick = { onSelectRecord(record) },
+                        onCopyCaption = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onCopyCaption(record)
+                        },
                         onDownload = { onQuickDownload(record) },
                         onDelete = { onDeleteRecord(record.media.awemeId) },
                     )
@@ -250,6 +256,7 @@ fun HistoryScreen(
 private fun HistoryGlassRow(
     record: HistoryRecord,
     onClick: () -> Unit,
+    onCopyCaption: () -> Unit,
     onDownload: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -274,7 +281,7 @@ private fun HistoryGlassRow(
         ) {
             Box(
                 modifier = Modifier
-                    .size(width = 72.dp, height = 88.dp)
+                    .size(width = 76.dp, height = 98.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(Color(0xFF0A0E1B)),
             ) {
@@ -387,12 +394,12 @@ private fun HistoryGlassRow(
             }
 
             Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(32.dp)
                         .clip(CircleShape)
                         .background(platformAccent.copy(alpha = 0.18f))
                         .clickable(onClick = onDownload),
@@ -402,12 +409,27 @@ private fun HistoryGlassRow(
                         imageVector = Icons.Rounded.Download,
                         contentDescription = "存相册",
                         tint = platformAccent,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(16.dp),
                     )
                 }
                 Box(
                     modifier = Modifier
                         .size(32.dp)
+                        .clip(CircleShape)
+                        .background(colors.accentCyan.copy(alpha = 0.14f))
+                        .clickable(onClick = onCopyCaption),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = "复制文案",
+                        tint = colors.accentCyan,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.08f))
                         .clickable(onClick = onDelete),
@@ -417,7 +439,7 @@ private fun HistoryGlassRow(
                         imageVector = Icons.Rounded.DeleteOutline,
                         contentDescription = "删除",
                         tint = colors.textMuted,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(15.dp),
                     )
                 }
             }

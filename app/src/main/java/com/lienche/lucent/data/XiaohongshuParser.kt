@@ -266,7 +266,7 @@ class XiaohongshuParser(
             .ifBlank { extractNoteId(resolvedUrl) ?: System.currentTimeMillis().toString() }
 
         val rawTitle = note.str("title").trim()
-        val rawDesc = note.str("desc").trim()
+        val rawDesc = cleanXhsHashtags(note.str("desc").trim())
         val combinedTitle = when {
             rawTitle.isNotBlank() && rawDesc.isNotBlank() && !rawDesc.startsWith(rawTitle) -> "$rawTitle\n$rawDesc"
             rawTitle.isNotBlank() -> rawTitle
@@ -555,6 +555,14 @@ class XiaohongshuParser(
         }
     }
 
+    internal fun cleanXhsHashtags(raw: String): String {
+        if (raw.isBlank()) return ""
+        return raw
+            .replace(XHS_TOPIC_TAG_REGEX, "#$1")
+            .replace(Regex("[ \\t]+\\n"), "\n")
+            .trim()
+    }
+
     private fun sanitizeFileName(title: String, noteId: String): String {
         val cleaned = title
             .replace(Regex("[\\\\/:*?\"<>|#\\n\\r\\t]"), "_")
@@ -576,6 +584,7 @@ class XiaohongshuParser(
 
     companion object {
         private val URL_REGEX = Regex("https?://[^\\s<>\"'\\u4E00-\\u9FFF]+", RegexOption.IGNORE_CASE)
+        private val XHS_TOPIC_TAG_REGEX = Regex("#([^#\\n]+?)\\[话题\\]#")
         private val INITIAL_STATE_REGEX = Regex(
             """window\.__INITIAL_STATE__\s*=\s*(\{.*?\})\s*;?\s*</script>""",
             RegexOption.DOT_MATCHES_ALL,

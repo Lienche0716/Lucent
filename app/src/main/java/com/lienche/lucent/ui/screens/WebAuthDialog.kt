@@ -141,7 +141,6 @@ fun WebAuthDialog(
                                     settings.apply {
                                         javaScriptEnabled = true
                                         domStorageEnabled = true
-                                        databaseEnabled = true
                                         useWideViewPort = true
                                         loadWithOverviewMode = true
                                         cacheMode = WebSettings.LOAD_DEFAULT

@@ -44,9 +44,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Collections
@@ -54,6 +56,8 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Image
@@ -64,13 +68,20 @@ import androidx.compose.material.icons.rounded.MotionPhotosOn
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Subject
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -113,6 +124,7 @@ fun ParseScreen(
     onSaveSinglePhoto: (String, Int, DouyinMedia) -> Unit,
     onSaveLivePhotos: (DouyinMedia) -> Unit,
     onCopyDirectUrl: (String) -> Unit,
+    onCopyCaption: (String, String) -> Unit,
     onShareUrl: (String) -> Unit,
     onPreviewVideo: (DouyinMedia) -> Unit,
     onOpenYuanbaoLogin: () -> Unit,
@@ -461,6 +473,7 @@ fun ParseScreen(
                         onSaveSinglePhoto = { url, idx -> onSaveSinglePhoto(url, idx, state.media) },
                         onSaveLivePhotos = { onSaveLivePhotos(state.media) },
                         onCopyDirectUrl = onCopyDirectUrl,
+                        onCopyCaption = onCopyCaption,
                         onShareUrl = onShareUrl,
                         onPreviewVideo = { onPreviewVideo(state.media) },
                     )
@@ -577,6 +590,7 @@ private fun ParsedMediaResultCard(
     onSaveSinglePhoto: (String, Int) -> Unit,
     onSaveLivePhotos: () -> Unit,
     onCopyDirectUrl: (String) -> Unit,
+    onCopyCaption: (String, String) -> Unit,
     onShareUrl: (String) -> Unit,
     onPreviewVideo: () -> Unit,
 ) {
@@ -799,13 +813,18 @@ private fun ParsedMediaResultCard(
                 }
             }
 
-            Text(
-                text = media.title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.textPrimary,
-                maxLines = 5,
-                overflow = TextOverflow.Ellipsis,
-            )
+            // --- Copyable & Expandable Caption Glass Box ---
+            if (media.fullCaption.isNotBlank()) {
+                CaptionGlassBox(
+                    caption = media.fullCaption,
+                    sectionLabel = if (media.description.isNotBlank()) "标题与简介文案" else "作品文案",
+                    accentColor = platformAccent,
+                    onCopyCaption = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onCopyCaption(media.fullCaption, "已一键复制完整文案")
+                    },
+                )
+            }
 
             // --- Compact Stats Pills ---
             if (media.likeCount > 0 || media.commentCount > 0 || media.shareCount > 0) {
@@ -1119,6 +1138,43 @@ private fun ParsedMediaResultCard(
 
             // --- Secondary Quick Micro-Glass Chips ---
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (media.fullCaption.isNotBlank()) {
+                    item {
+                        LiquidGlassChip(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onCopyCaption(media.fullCaption, "已一键复制完整文案")
+                            },
+                            accentTint = platformAccent,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentCopy,
+                                contentDescription = null,
+                                tint = platformAccent,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text("复制文案", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary, maxLines = 1)
+                        }
+                    }
+                    if (media.hasHashtags && media.captionWithoutHashtags.isNotBlank()) {
+                        item {
+                            LiquidGlassChip(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onCopyCaption(media.captionWithoutHashtags, "已复制纯文案（已去除 #话题）")
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Tag,
+                                    contentDescription = null,
+                                    tint = colors.accentViolet,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text("去话题复制", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary, maxLines = 1)
+                            }
+                        }
+                    }
+                }
                 if (media.type == MediaType.VIDEO) {
                     item {
                         LiquidGlassChip(onClick = onPreviewVideo) {
@@ -1186,6 +1242,137 @@ private fun ParsedMediaResultCard(
                         Text("分享直链", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary, maxLines = 1)
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CaptionGlassBox(
+    caption: String,
+    sectionLabel: String,
+    accentColor: Color,
+    onCopyCaption: () -> Unit,
+) {
+    val colors = LocalLucentColors.current
+    var expanded by remember(caption) { mutableStateOf(false) }
+    var hasOverflow by remember(caption) { mutableStateOf(false) }
+    var justCopied by remember(caption) { mutableStateOf(false) }
+
+    LaunchedEffect(justCopied) {
+        if (justCopied) {
+            delay(1800L)
+            justCopied = false
+        }
+    }
+
+    val isLongHint = caption.length > 110 || caption.count { it == '\n' } >= 4
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(colors.glassInputFill)
+            .border(
+                width = 0.9.dp,
+                color = colors.glassRimTop.copy(alpha = 0.22f),
+                shape = RoundedCornerShape(18.dp),
+            )
+            .animateContentSize(spring(dampingRatio = 0.84f, stiffness = 400f))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Subject,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(15.dp),
+                )
+                Text(
+                    text = sectionLabel,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.textSecondary,
+                )
+            }
+
+            val pillAccent = if (justCopied) colors.accentEmerald else accentColor
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(pillAccent.copy(alpha = if (colors.isDark) 0.22f else 0.16f))
+                    .border(
+                        width = 0.9.dp,
+                        color = pillAccent.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(50),
+                    )
+                    .clickable {
+                        justCopied = true
+                        onCopyCaption()
+                    }
+                    .padding(horizontal = 11.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = if (justCopied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                    contentDescription = "一键复制文案",
+                    tint = pillAccent,
+                    modifier = Modifier.size(13.dp),
+                )
+                Text(
+                    text = if (justCopied) "已复制" else "一键复制",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+
+        SelectionContainer {
+            Text(
+                text = caption,
+                style = MaterialTheme.typography.bodyLarge,
+                color = colors.textPrimary,
+                maxLines = if (expanded) Int.MAX_VALUE else 5,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { result ->
+                    if (!expanded) {
+                        hasOverflow = result.hasVisualOverflow
+                    }
+                },
+            )
+        }
+
+        if (hasOverflow || expanded || isLongHint) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable { expanded = !expanded }
+                    .padding(vertical = 2.dp, horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = if (expanded) "收起文案" else "展开全部文案",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = accentColor,
+                )
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(15.dp),
+                )
             }
         }
     }

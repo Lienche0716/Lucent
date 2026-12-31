@@ -95,7 +95,13 @@ class MainActivity : ComponentActivity() {
                 onPasteFromClipboard = { pasteClipboardToInput() },
                 onCopyDirectUrl = { url ->
                     copyToClipboard("Lucent 无水印链接", url)
+                    viewModel.markCopiedText(url)
                     viewModel.showToast("已复制无水印视频直链")
+                },
+                onCopyCaption = { caption, toastLabel ->
+                    copyToClipboard("Lucent 作品文案", caption)
+                    viewModel.markCopiedText(caption)
+                    viewModel.showToast(toastLabel)
                 },
                 onShareUrl = { url -> shareText(url) },
                 onRequestSaveToGallery = { media -> saveToGalleryWithPermissionCheck(media) },

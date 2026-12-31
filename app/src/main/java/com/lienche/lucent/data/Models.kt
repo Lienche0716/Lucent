@@ -45,6 +45,7 @@ data class DouyinMedia(
     val resolvedUrl: String,
     val type: MediaType,
     val title: String,
+    val description: String = "",
     val safeFileName: String,
     val platform: MediaPlatform = MediaPlatform.DOUYIN,
     val authorName: String = "",
@@ -101,7 +102,41 @@ data class DouyinMedia(
             val s = totalSec % 60
             return "%d:%02d".format(m, s)
         }
+
+    /**
+     * Full copy-ready caption combining title and description (when distinct).
+     */
+    val fullCaption: String
+        get() {
+            val cleanTitle = title.trim()
+            val cleanDesc = description.trim()
+            return when {
+                cleanTitle.isNotBlank() && cleanDesc.isNotBlank() && !cleanTitle.contains(cleanDesc) && !cleanDesc.startsWith(cleanTitle) ->
+                    "$cleanTitle\n\n$cleanDesc"
+                cleanDesc.isNotBlank() && cleanDesc.length > cleanTitle.length -> cleanDesc
+                else -> cleanTitle
+            }
+        }
+
+    /**
+     * Whether the caption contains #hashtags (enables optional "去话题复制" shortcut).
+     */
+    val hasHashtags: Boolean
+        get() = HASHTAG_REGEX.containsMatchIn(fullCaption)
+
+    /**
+     * Clean copyable caption with #hashtag tokens stripped.
+     */
+    val captionWithoutHashtags: String
+        get() = fullCaption
+            .replace(HASHTAG_REGEX, "")
+            .replace(Regex("[ \\t]{2,}"), " ")
+            .replace(Regex(" *\\n *"), "\n")
+            .replace(Regex("\\n{3,}"), "\n\n")
+            .trim()
 }
+
+private val HASHTAG_REGEX = Regex("#[^#\\s\\n]+#?")
 
 fun qualityTierLabel(width: Int, height: Int): String {
     val shortEdge = if (width > 0 && height > 0) minOf(width, height) else 0

@@ -83,6 +83,7 @@ fun LucentApp(
     viewModel: MainViewModel,
     onPasteFromClipboard: () -> Unit,
     onCopyDirectUrl: (String) -> Unit,
+    onCopyCaption: (String, String) -> Unit,
     onShareUrl: (String) -> Unit,
     onRequestSaveToGallery: (DouyinMedia) -> Unit,
     onRequestInstallApk: (File) -> Unit,
@@ -176,6 +177,7 @@ fun LucentApp(
                                     },
                                     onSaveLivePhotos = viewModel::saveLivePhotosToGallery,
                                     onCopyDirectUrl = onCopyDirectUrl,
+                                    onCopyCaption = onCopyCaption,
                                     onShareUrl = onShareUrl,
                                     onPreviewVideo = viewModel::openVideoPreview,
                                     onOpenYuanbaoLogin = { viewModel.openWebAuth(WebAuthTarget.YUANBAO) },
@@ -185,6 +187,9 @@ fun LucentApp(
                                     selectedFilter = uiState.historyFilter,
                                     onSelectFilter = viewModel::setHistoryFilter,
                                     onSelectRecord = viewModel::loadFromHistory,
+                                    onCopyCaption = { record ->
+                                        onCopyCaption(record.media.fullCaption, "已一键复制完整文案")
+                                    },
                                     onQuickDownload = { record -> onRequestSaveToGallery(record.media) },
                                     onDeleteRecord = viewModel::deleteHistoryRecord,
                                 )

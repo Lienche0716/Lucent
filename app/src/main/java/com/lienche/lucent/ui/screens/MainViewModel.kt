@@ -202,6 +202,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(clipboardSuggestion = null, clipboardPlatform = null) }
     }
 
+    fun markCopiedText(text: String) {
+        lastDismissedClipboard = text
+    }
+
     fun acceptClipboardSuggestion() {
         val clip = _uiState.value.clipboardSuggestion ?: return
         lastDismissedClipboard = clip
