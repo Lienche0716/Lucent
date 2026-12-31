@@ -178,6 +178,7 @@ fun LucentApp(
                                     onCopyDirectUrl = onCopyDirectUrl,
                                     onShareUrl = onShareUrl,
                                     onPreviewVideo = viewModel::openVideoPreview,
+                                    onOpenYuanbaoLogin = { viewModel.openWebAuth(WebAuthTarget.YUANBAO) },
                                 )
                                 1 -> HistoryScreen(
                                     records = uiState.history,
@@ -195,6 +196,8 @@ fun LucentApp(
                                     onSelectWallpaper = viewModel::setWallpaperStyle,
                                     onCheckForUpdate = { viewModel.checkForUpdates(silent = false) },
                                     onOpenUpdateDialog = viewModel::openUpdateDialog,
+                                    onOpenWebAuth = viewModel::openWebAuth,
+                                    onClearPlatformAuth = viewModel::clearPlatformAuth,
                                     onOpenExternalUrl = onOpenExternalUrl,
                                 )
                             }
@@ -279,6 +282,15 @@ fun LucentApp(
                         selectedQuality = uiState.selectedQualityOption,
                         onDismiss = viewModel::closeVideoPreview,
                         onSaveClick = { onRequestSaveToGallery(previewMedia) },
+                    )
+                }
+
+                // --- Built-in WebView Auth Dialog (WeChat Channels Yuanbao / Bilibili optional) ---
+                uiState.webAuthDialogTarget?.let { authTarget ->
+                    WebAuthDialog(
+                        target = authTarget,
+                        onDismiss = viewModel::closeWebAuth,
+                        onCookieCaptured = { cookie -> viewModel.onWebAuthCaptured(authTarget, cookie) },
                     )
                 }
 
@@ -367,9 +379,10 @@ private fun LucentPinnedTopBar(
                         color = colors.accentCyan,
                     )
                     Text(
-                        text = "· 抖音 / 小红书",
+                        text = "· 4 平台无水印",
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.textMuted,
+                        maxLines = 1,
                     )
                 }
                 1 -> Row(

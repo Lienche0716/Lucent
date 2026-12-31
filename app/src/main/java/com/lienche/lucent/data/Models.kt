@@ -9,6 +9,8 @@ import kotlinx.serialization.Serializable
 enum class MediaPlatform(val displayName: String, val referer: String) {
     DOUYIN("抖音", "https://www.douyin.com/"),
     XIAOHONGSHU("小红书", "https://www.xiaohongshu.com/"),
+    BILIBILI("B站", "https://www.bilibili.com/"),
+    WECHAT_CHANNELS("视频号", "https://channels.weixin.qq.com/"),
 }
 
 @Serializable
@@ -136,12 +138,20 @@ data class AppSettings(
     val autoCheckUpdates: Boolean = true,
     val useGithubMirror: Boolean = true,
     val githubMirrorPrefix: String = "https://gh-proxy.com/",
+    val yuanbaoCookie: String = "",
+    val bilibiliCookie: String = "",
 ) {
     val themeMode: ThemeMode
         get() = ThemeMode.entries.firstOrNull { it.name == themeModeName } ?: ThemeMode.DARK
 
     val wallpaperStyle: WallpaperStyle
         get() = WallpaperStyle.entries.firstOrNull { it.name == wallpaperStyleName } ?: WallpaperStyle.ABYSSAL_SILK
+
+    val hasYuanbaoAuth: Boolean
+        get() = yuanbaoCookie.isNotBlank()
+
+    val hasBilibiliAuth: Boolean
+        get() = bilibiliCookie.isNotBlank()
 }
 
 @Serializable

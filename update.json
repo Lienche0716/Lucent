@@ -1,12 +1,12 @@
 {
-  "versionCode": 3,
-  "versionName": "1.2.0",
-  "tagName": "v1.2.0",
-  "releaseTitle": "琉璃 Lucent v1.2.0",
-  "publishedAt": "2026-12-30",
-  "apkFileName": "Lucent-v1.2.0-release.apk",
-  "apkSizeBytes": 2749606,
-  "apkDownloadUrl": "https://github.com/Lienche0716/Lucent/releases/download/v1.2.0/Lucent-v1.2.0-release.apk",
-  "htmlUrl": "https://github.com/Lienche0716/Lucent/releases/tag/v1.2.0",
-  "changelog": "1. 新增高清视频多分辨率画质档位选择（4K 原画 / 1080P 超清 / 720P 高清 / 540P 省流，预览/下载/复制直链同步跟随）\n2. 顶部升级为固定悬浮液态玻璃导航栏，页面滚动时实时平滑折射且不遮挡状态栏\n3. 解析记录新增分平台分类筛选（全部 / 抖音 / 小红书 / 已存相册）与实时数量徽章\n4. 全新重绘物理光学折射高定液态玻璃应用图标（支持双层自适应 3D 视差）\n5. 修复首页「立即解析」按钮窄屏偶发双行折行的排版细节"
+  "versionCode": 4,
+  "versionName": "1.3.0",
+  "tagName": "v1.3.0",
+  "releaseTitle": "琉璃 Lucent v1.3.0",
+  "publishedAt": "2026-12-31",
+  "apkFileName": "Lucent-v1.3.0-release.apk",
+  "apkSizeBytes": 2767890,
+  "apkDownloadUrl": "https://github.com/Lienche0716/Lucent/releases/download/v1.3.0/Lucent-v1.3.0-release.apk",
+  "htmlUrl": "https://github.com/Lienche0716/Lucent/releases/tag/v1.3.0",
+  "changelog": "1. 新增 B站（哔哩哔哩）解析：支持 b23.tv 短链、BV/AV 号与多P分集，免登录直连音画合一多档位 MP4，支持可选登录解锁 1080P+\n2. 新增微信视频号解析：支持 weixin.qq.com/sph 短链与直链，内置一键腾讯元宝网页授权窗口（仅存本机），提取原画无水印 / H.264 高清 / H.265 省流多档位视频及视频号图文\n3. 首页输入坞、剪贴板自动感知条与解析记录分类筛选全面升级支持四大平台（抖音 / 小红书 / B站 / 视频号）"
 }

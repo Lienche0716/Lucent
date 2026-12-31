@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Tune
@@ -69,12 +70,15 @@ fun SettingsScreen(
     onSelectWallpaper: (WallpaperStyle) -> Unit,
     onCheckForUpdate: () -> Unit,
     onOpenUpdateDialog: () -> Unit,
+    onOpenWebAuth: (WebAuthTarget) -> Unit,
+    onClearPlatformAuth: (WebAuthTarget) -> Unit,
     onOpenExternalUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLucentColors.current
     val scrollState = rememberScrollState()
     var showRepoEditor by remember { mutableStateOf(false) }
+    var showManualCookieEditor by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -411,7 +415,7 @@ fun SettingsScreen(
                         modifier = Modifier.size(20.dp),
                     )
                     Text(
-                        text = "双平台解析与相册保存",
+                        text = "多平台解析与相册保存",
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.textPrimary,
                     )
@@ -419,14 +423,14 @@ fun SettingsScreen(
 
                 SettingsSwitchRow(
                     title = "剪贴板链接自动感知",
-                    subtitle = "返回应用时自动识别抖音与小红书分享链接并弹出快捷解析条",
+                    subtitle = "返回应用时自动识别抖音、小红书、B站与视频号分享链接",
                     checked = settings.autoClipboardDetect,
                     onCheckedChange = { checked -> onUpdateSettings { it.copy(autoClipboardDetect = checked) } },
                 )
 
                 SettingsSwitchRow(
-                    title = "优先匹配 1080p 原画无水印流",
-                    subtitle = "自动按分辨率与码率优先提取最高画质无水印视频与原图",
+                    title = "优先匹配最高画质无水印流",
+                    subtitle = "自动按分辨率与码率优先提取最高清晰度视频与原图",
                     checked = settings.preferHdStream,
                     onCheckedChange = { checked -> onUpdateSettings { it.copy(preferHdStream = checked) } },
                 )
@@ -437,6 +441,166 @@ fun SettingsScreen(
                     checked = settings.enableFallbackApis,
                     onCheckedChange = { checked -> onUpdateSettings { it.copy(enableFallbackApis = checked) } },
                 )
+            }
+        }
+
+        // --- 3.5 Platform Session Authorization (WeChat Channels Yuanbao & Optional Bilibili 1080P+) ---
+        LiquidGlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 28.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Key,
+                            contentDescription = null,
+                            tint = Color(0xFF2AD178),
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = "视频号 / B站 授权（仅存本机）",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary,
+                        )
+                    }
+                    Text(
+                        text = if (showManualCookieEditor) "收起手动" else "手动 Cookie",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.accentCyan,
+                        modifier = Modifier.clickable { showManualCookieEditor = !showManualCookieEditor },
+                    )
+                }
+
+                // WeChat Channels Yuanbao row
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = "微信视频号 · 腾讯元宝授权",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.textPrimary,
+                            )
+                            Text(
+                                text = if (settings.hasYuanbaoAuth) {
+                                    "已授权登录态，可直接解析 weixin.qq.com/sph 链接"
+                                } else {
+                                    "视频号官方限制匿名直连，登录一次元宝即可解锁"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (settings.hasYuanbaoAuth) Color(0xFF2AD178) else colors.textMuted,
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            LiquidGlassChip(
+                                onClick = { onOpenWebAuth(WebAuthTarget.YUANBAO) },
+                                accentTint = Color(0xFF2AD178),
+                            ) {
+                                Text(
+                                    text = if (settings.hasYuanbaoAuth) "重登" else "登录",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                            if (settings.hasYuanbaoAuth) {
+                                LiquidGlassChip(onClick = { onClearPlatformAuth(WebAuthTarget.YUANBAO) }) {
+                                    Text(
+                                        text = "清除",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.textSecondary,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
+
+                    // Bilibili optional 1080P+ row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = "B站高清增强（可选）",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.textPrimary,
+                            )
+                            Text(
+                                text = if (settings.hasBilibiliAuth) {
+                                    "已保存 B站登录态，优先解锁 1080P 高清 MP4"
+                                } else {
+                                    "免登录默认支持 720P/360P，登录可解锁 1080P+"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (settings.hasBilibiliAuth) Color(0xFFFB7299) else colors.textMuted,
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            LiquidGlassChip(
+                                onClick = { onOpenWebAuth(WebAuthTarget.BILIBILI) },
+                                accentTint = Color(0xFFFB7299),
+                            ) {
+                                Text(
+                                    text = if (settings.hasBilibiliAuth) "重登" else "登录",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                            if (settings.hasBilibiliAuth) {
+                                LiquidGlassChip(onClick = { onClearPlatformAuth(WebAuthTarget.BILIBILI) }) {
+                                    Text(
+                                        text = "清除",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.textSecondary,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (showManualCookieEditor) {
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
+                        GlassCompactInput(
+                            label = "元宝 Cookie（手动粘贴备用）",
+                            value = settings.yuanbaoCookie,
+                            onValueChange = { v -> onUpdateSettings { it.copy(yuanbaoCookie = v.trim()) } },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        GlassCompactInput(
+                            label = "B站 SESSDATA / Cookie（可选）",
+                            value = settings.bilibiliCookie,
+                            onValueChange = { v -> onUpdateSettings { it.copy(bilibiliCookie = v.trim()) } },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
             }
         }
 
@@ -468,7 +632,7 @@ fun SettingsScreen(
                     )
                 }
                 Text(
-                    text = "支持抖音与小红书无水印解析的 Android 液态玻璃美学应用。AGSL 光学折射、色散与液态交互组件灵感致敬 Kyant0/AndroidLiquidGlass (Apache-2.0)；小红书解析参考 JoeanAmier/XHS-Downloader；抖音解析参考 BSY-shuo/douyin-dl 与 noctiro/DouyinDL。",
+                    text = "支持抖音、小红书、B站与微信视频号无水印解析的 Android 液态玻璃美学应用。光学折射着色器致敬 Kyant0/AndroidLiquidGlass (Apache-2.0)；解析实现参考 JoeanAmier/XHS-Downloader、ga-ven/douyin-wx-video-download、ltaoo/wx_channels_download、BSY-shuo/douyin-dl 与 noctiro/DouyinDL。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
                 )

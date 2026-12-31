@@ -19,6 +19,7 @@ import com.lienche.lucent.data.SavedMediaResult
 import com.lienche.lucent.data.UnifiedMediaParser
 import com.lienche.lucent.data.UpdateCheckResult
 import com.lienche.lucent.data.VideoQualityOption
+import com.lienche.lucent.data.WeChatChannelsParser
 import com.lienche.lucent.data.WebViewFallbackExtractor
 import com.lienche.lucent.data.XiaohongshuParser
 import com.lienche.lucent.ui.theme.ThemeMode
@@ -37,6 +38,8 @@ enum class HistoryFilter(val label: String) {
     ALL("全部"),
     DOUYIN("抖音"),
     XIAOHONGSHU("小红书"),
+    BILIBILI("B站"),
+    WECHAT_CHANNELS("视频号"),
     SAVED("已存相册"),
 }
 
@@ -44,6 +47,7 @@ sealed class ParseUiState {
     data object Idle : ParseUiState()
     data class Parsing(val platformHint: MediaPlatform?) : ParseUiState()
     data class Success(val media: DouyinMedia) : ParseUiState()
+    data class AuthRequired(val platform: MediaPlatform, val message: String) : ParseUiState()
     data class Error(val message: String) : ParseUiState()
 }
 
@@ -77,6 +81,7 @@ data class LucentUiState(
     val settings: AppSettings = AppSettings(),
     val updateState: UpdateUiState = UpdateUiState.Idle,
     val showUpdateDialog: Boolean = false,
+    val webAuthDialogTarget: WebAuthTarget? = null,
     val previewMedia: DouyinMedia? = null,
     val toastMessage: String? = null,
     val pendingInstallApk: File? = null,
@@ -227,7 +232,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun parseCurrentInput() {
         val raw = _uiState.value.inputText.trim()
         if (raw.isEmpty()) {
-            showToast("请先粘贴抖音或小红书分享链接")
+            showToast("请先粘贴抖音、小红书、B站或视频号链接")
             return
         }
         parseJob?.cancel()
@@ -249,6 +254,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     rawInput = raw,
                     preferHdStream = settings.preferHdStream,
                     enableFallbackApis = settings.enableFallbackApis,
+                    yuanbaoCookie = settings.yuanbaoCookie,
+                    bilibiliCookie = settings.bilibiliCookie,
                 )
                 upsertHistory(media, saved = false)
                 val defaultQualityId = media.effectiveQualityOptions.firstOrNull()?.id
@@ -260,6 +267,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: WeChatChannelsParser.YuanbaoLoginRequiredException) {
+                _uiState.update {
+                    it.copy(
+                        parseState = ParseUiState.AuthRequired(
+                            platform = MediaPlatform.WECHAT_CHANNELS,
+                            message = e.message ?: "请先登录腾讯元宝以授权解析微信视频号",
+                        ),
+                    )
+                }
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(parseState = ParseUiState.Error(e.message ?: "解析失败，请稍后重试"))
@@ -395,6 +411,50 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun closeVideoPreview() {
         _uiState.update { it.copy(previewMedia = null) }
+    }
+
+    fun openWebAuth(target: WebAuthTarget) {
+        _uiState.update { it.copy(webAuthDialogTarget = target) }
+    }
+
+    fun closeWebAuth() {
+        _uiState.update { it.copy(webAuthDialogTarget = null) }
+    }
+
+    fun onWebAuthCaptured(target: WebAuthTarget, cookie: String) {
+        val shouldAutoRetry = _uiState.value.parseState is ParseUiState.AuthRequired &&
+            _uiState.value.inputText.isNotBlank()
+        updateSettings { s ->
+            when (target) {
+                WebAuthTarget.YUANBAO -> s.copy(yuanbaoCookie = cookie)
+                WebAuthTarget.BILIBILI -> s.copy(bilibiliCookie = cookie)
+            }
+        }
+        _uiState.update { it.copy(webAuthDialogTarget = null) }
+        showToast(
+            when (target) {
+                WebAuthTarget.YUANBAO -> "已保存元宝授权，微信视频号解析已就绪"
+                WebAuthTarget.BILIBILI -> "已保存 B站登录态，已解锁 1080P+"
+            },
+        )
+        if (shouldAutoRetry && target == WebAuthTarget.YUANBAO) {
+            parseCurrentInput()
+        }
+    }
+
+    fun clearPlatformAuth(target: WebAuthTarget) {
+        updateSettings { s ->
+            when (target) {
+                WebAuthTarget.YUANBAO -> s.copy(yuanbaoCookie = "")
+                WebAuthTarget.BILIBILI -> s.copy(bilibiliCookie = "")
+            }
+        }
+        showToast(
+            when (target) {
+                WebAuthTarget.YUANBAO -> "已清除元宝本地授权"
+                WebAuthTarget.BILIBILI -> "已清除 B站本地登录态"
+            },
+        )
     }
 
     // --- Settings ---

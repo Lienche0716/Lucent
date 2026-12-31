@@ -1,10 +1,12 @@
 package com.lienche.lucent
 
+import com.lienche.lucent.data.BilibiliParser
 import com.lienche.lucent.data.DouyinParser
 import com.lienche.lucent.data.GitHubUpdateManager
 import com.lienche.lucent.data.MediaPlatform
 import com.lienche.lucent.data.MediaType
 import com.lienche.lucent.data.UnifiedMediaParser
+import com.lienche.lucent.data.WeChatChannelsParser
 import com.lienche.lucent.data.XiaohongshuParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -15,7 +17,9 @@ class DouyinParserUnitTest {
 
     private val douyinParser = DouyinParser()
     private val xhsParser = XiaohongshuParser()
-    private val unifiedParser = UnifiedMediaParser(douyinParser, xhsParser)
+    private val biliParser = BilibiliParser()
+    private val wxParser = WeChatChannelsParser()
+    private val unifiedParser = UnifiedMediaParser(douyinParser, xhsParser, biliParser, wxParser)
 
     @Test
     fun extractShareUrl_parsesMessyDouyinShareText() {
@@ -276,11 +280,116 @@ class DouyinParserUnitTest {
     }
 
     @Test
+    fun parseBilibiliShareTextAndJson_extractsMultiQualityMp4() {
+        val share = "【液态玻璃动效解析-哔哩哔哩】 https://b23.tv/abc123X"
+        assertEquals(MediaPlatform.BILIBILI, unifiedParser.detectPlatform(share))
+        assertEquals("https://b23.tv/abc123X", biliParser.extractShareUrl(share))
+        assertEquals("BV1GJ411x7h7", biliParser.extractBvid("https://www.bilibili.com/video/BV1GJ411x7h7/?p=2"))
+        assertEquals(2, biliParser.extractPageNumber("https://www.bilibili.com/video/BV1GJ411x7h7/?p=2"))
+
+        val viewJson = """
+            {
+              "code": 0,
+              "data": {
+                "bvid": "BV1GJ411x7h7",
+                "cid": 137649199,
+                "title": "液态玻璃设计精讲",
+                "pic": "http://i0.hdslb.com/bfs/archive/cover.jpg",
+                "duration": 212,
+                "owner": { "name": "设计实验室", "face": "https://i0.hdslb.com/face.jpg" },
+                "stat": { "like": 45600, "reply": 1200, "share": 890 },
+                "dimension": { "width": 1920, "height": 1080 }
+              }
+            }
+        """.trimIndent()
+        val meta = biliParser.parseViewJson(viewJson, 1)
+        assertNotNull(meta)
+        assertEquals("BV1GJ411x7h7", meta!!.bvid)
+        assertEquals("设计实验室", meta.authorName)
+
+        val playJson = """
+            {
+              "code": 0,
+              "data": {
+                "quality": 64,
+                "accept_quality": [64, 16],
+                "accept_description": ["高清 720P", "流畅 360P"],
+                "durl": [{
+                  "size": 51973319,
+                  "url": "https://upos-sz-mirrorcos.bilivideo.com/demo720.mp4",
+                  "backup_url": ["https://upos-sz-mirrorhw.bilivideo.com/demo720.mp4"]
+                }]
+              }
+            }
+        """.trimIndent()
+        val playRes = biliParser.parsePlayUrlJson(playJson, 1920, 1080)
+        assertEquals(64, playRes.actualQuality)
+        assertNotNull(playRes.option)
+        assertEquals("高清 720P", playRes.option!!.label)
+        assertEquals(51973319L, playRes.option!!.fileSizeBytes)
+    }
+
+    @Test
+    fun parseWeChatChannelsLinkAndFeedJson_extractsRawH264AndH265() {
+        val share = "快来看看这个精彩视频 https://weixin.qq.com/sph/A6e7uGh8J8 微信视频号"
+        assertEquals(MediaPlatform.WECHAT_CHANNELS, unifiedParser.detectPlatform(share))
+        assertEquals("A6e7uGh8J8", wxParser.extractSphId(share))
+
+        val (token, eid) = wxParser.extractTokenAndEid(
+            "https://channels.weixin.qq.com/finder-preview/pages/feed?token=TOK123&eid=export%2FUzFfBgAA",
+        )
+        assertEquals("TOK123", token)
+        assertEquals("export/UzFfBgAA", eid)
+
+        val feedJson = """
+            {
+              "errCode": 0,
+              "data": {
+                "authorInfo": {
+                  "nickname": "光影纪实",
+                  "headImgUrl": "https://wx.qlogo.cn/head/0"
+                },
+                "feedInfo": {
+                  "description": "城市夜景航拍<br/>#延时摄影",
+                  "coverUrl": "https://finder.video.qq.com/cover.jpg",
+                  "likeCountFmt": "1.5万",
+                  "commentCountFmt": "210",
+                  "forwardCountFmt": "88",
+                  "h264VideoInfo": {
+                    "videoUrl": "https://finder.video.qq.com/251/stodownload?token=AAA&X-snsvideoflag=xWT111&sign=S1"
+                  },
+                  "h265VideoInfo": {
+                    "videoUrl": "https://finder.video.qq.com/251/stodownload?token=BBB&X-snsvideoflag=xWT113&sign=S2"
+                  },
+                  "errMsg": { "type": 0 }
+                }
+              }
+            }
+        """.trimIndent()
+        val media = wxParser.parseFeedInfoJson(
+            rawFeedJson = feedJson,
+            sphId = "A6e7uGh8J8",
+            originalUrl = "https://weixin.qq.com/sph/A6e7uGh8J8",
+            resolvedUrl = "https://channels.weixin.qq.com/finder-preview/pages/sph?id=A6e7uGh8J8",
+        )
+        assertNotNull(media)
+        assertEquals(MediaPlatform.WECHAT_CHANNELS, media!!.platform)
+        assertEquals(MediaType.VIDEO, media.type)
+        assertEquals("光影纪实", media.authorName)
+        assertEquals(15000L, media.likeCount)
+        assertEquals(3, media.effectiveQualityOptions.size)
+        assertEquals("原画无水印", media.effectiveQualityOptions[0].label)
+        assertTrue(!media.effectiveQualityOptions[0].url.contains("X-snsvideoflag"))
+        assertEquals("H.264 高清版", media.effectiveQualityOptions[1].label)
+        assertEquals("H.265 省流版", media.effectiveQualityOptions[2].label)
+    }
+
+    @Test
     fun semanticVersionComparison_worksCorrectly() {
+        assertTrue(GitHubUpdateManager.compareSemanticVersions("v1.3.0", "1.2.0") > 0)
         assertTrue(GitHubUpdateManager.compareSemanticVersions("v1.2.0", "1.1.0") > 0)
-        assertTrue(GitHubUpdateManager.compareSemanticVersions("v1.1.0", "1.0.0") > 0)
         assertTrue(GitHubUpdateManager.compareSemanticVersions("2.0.0", "1.9.9") > 0)
-        assertEquals(0, GitHubUpdateManager.compareSemanticVersions("v1.2.0", "1.2.0"))
-        assertTrue(GitHubUpdateManager.compareSemanticVersions("1.1.0", "1.2.0") < 0)
+        assertEquals(0, GitHubUpdateManager.compareSemanticVersions("v1.3.0", "1.3.0"))
+        assertTrue(GitHubUpdateManager.compareSemanticVersions("1.2.0", "1.3.0") < 0)
     }
 }

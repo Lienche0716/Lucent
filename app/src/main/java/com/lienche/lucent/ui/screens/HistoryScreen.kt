@@ -68,6 +68,8 @@ fun HistoryScreen(
             HistoryFilter.ALL to records.size,
             HistoryFilter.DOUYIN to records.count { it.media.platform == MediaPlatform.DOUYIN },
             HistoryFilter.XIAOHONGSHU to records.count { it.media.platform == MediaPlatform.XIAOHONGSHU },
+            HistoryFilter.BILIBILI to records.count { it.media.platform == MediaPlatform.BILIBILI },
+            HistoryFilter.WECHAT_CHANNELS to records.count { it.media.platform == MediaPlatform.WECHAT_CHANNELS },
             HistoryFilter.SAVED to records.count { it.savedToGallery },
         )
     }
@@ -77,6 +79,8 @@ fun HistoryScreen(
             HistoryFilter.ALL -> records
             HistoryFilter.DOUYIN -> records.filter { it.media.platform == MediaPlatform.DOUYIN }
             HistoryFilter.XIAOHONGSHU -> records.filter { it.media.platform == MediaPlatform.XIAOHONGSHU }
+            HistoryFilter.BILIBILI -> records.filter { it.media.platform == MediaPlatform.BILIBILI }
+            HistoryFilter.WECHAT_CHANNELS -> records.filter { it.media.platform == MediaPlatform.WECHAT_CHANNELS }
             HistoryFilter.SAVED -> records.filter { it.savedToGallery }
         }
     }
@@ -107,6 +111,8 @@ fun HistoryScreen(
                     val count = counts[filter] ?: 0
                     val accent = when (filter) {
                         HistoryFilter.XIAOHONGSHU -> colors.accentRose
+                        HistoryFilter.BILIBILI -> Color(0xFFFB7299)
+                        HistoryFilter.WECHAT_CHANNELS -> Color(0xFF2AD178)
                         HistoryFilter.SAVED -> colors.accentEmerald
                         else -> colors.accentCyan
                     }
@@ -204,6 +210,8 @@ fun HistoryScreen(
                             HistoryFilter.ALL -> "暂无解析记录"
                             HistoryFilter.DOUYIN -> "暂无抖音解析记录"
                             HistoryFilter.XIAOHONGSHU -> "暂无小红书解析记录"
+                            HistoryFilter.BILIBILI -> "暂无 B站 解析记录"
+                            HistoryFilter.WECHAT_CHANNELS -> "暂无视频号解析记录"
                             HistoryFilter.SAVED -> "暂无已存入相册的作品"
                         }
                         Text(
@@ -212,7 +220,7 @@ fun HistoryScreen(
                             color = colors.textPrimary,
                         )
                         Text(
-                            text = "在首页解析抖音或小红书作品后将自动归档，点击任意卡片即可回看或重新选档下载",
+                            text = "在首页解析抖音、小红书、B站或视频号作品后将自动归档，点击任意卡片即可回看或重选清晰度下载",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary,
                         )
@@ -248,7 +256,7 @@ private fun HistoryGlassRow(
     val colors = LocalLucentColors.current
     val media = record.media
     val timeText = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(media.parsedAtMillis))
-    val platformAccent = if (media.platform == MediaPlatform.XIAOHONGSHU) colors.accentRose else colors.accentCyan
+    val platformAccent = platformAccentColor(media.platform, colors)
 
     LiquidGlassCard(
         modifier = Modifier

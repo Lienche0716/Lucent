@@ -58,6 +58,7 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.ModeComment
 import androidx.compose.material.icons.rounded.MotionPhotosOn
 import androidx.compose.material.icons.rounded.MusicNote
@@ -114,6 +115,7 @@ fun ParseScreen(
     onCopyDirectUrl: (String) -> Unit,
     onShareUrl: (String) -> Unit,
     onPreviewVideo: (DouyinMedia) -> Unit,
+    onOpenYuanbaoLogin: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLucentColors.current
@@ -135,11 +137,7 @@ fun ParseScreen(
             exit = fadeOut(tween(160)) + shrinkVertically(),
         ) {
             val platformName = uiState.clipboardPlatform?.displayName ?: "视频"
-            val bannerAccent = if (uiState.clipboardPlatform == MediaPlatform.XIAOHONGSHU) {
-                colors.accentRose
-            } else {
-                colors.accentCyan
-            }
+            val bannerAccent = platformAccentColor(uiState.clipboardPlatform, colors)
             LiquidGlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -210,11 +208,7 @@ fun ParseScreen(
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -231,9 +225,11 @@ fun ParseScreen(
                             color = colors.textPrimary,
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        PlatformMiniTag("抖音", colors.accentCyan)
-                        PlatformMiniTag("小红书", colors.accentRose)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item { PlatformMiniTag("抖音", colors.accentCyan) }
+                        item { PlatformMiniTag("小红书", colors.accentRose) }
+                        item { PlatformMiniTag("B站", Color(0xFFFB7299)) }
+                        item { PlatformMiniTag("微信视频号", Color(0xFF2AD178)) }
                     }
                 }
 
@@ -251,7 +247,7 @@ fun ParseScreen(
                 ) {
                     if (uiState.inputText.isEmpty()) {
                         Text(
-                            text = "支持抖音（v.douyin.com）与小红书（xhslink.com / xiaohongshu.com）\n自动去除水印，支持多档位画质下载与高清图集",
+                            text = "支持 抖音 · 小红书 · B站(b23.tv/BV号) · 微信视频号(weixin.qq.com/sph)\n自动识别平台、多档位画质选择并一键存相册",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textMuted,
                         )
@@ -362,6 +358,63 @@ fun ParseScreen(
             when (state) {
                 is ParseUiState.Idle -> WelcomeGuideCard()
                 is ParseUiState.Parsing -> ParsingGlassSkeletonCard(platformHint = state.platformHint)
+                is ParseUiState.AuthRequired -> {
+                    val accent = platformAccentColor(state.platform, colors)
+                    LiquidGlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 28.dp,
+                        accentTint = accent,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.LockOpen,
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Text(
+                                    text = "需要一次授权解锁${state.platform.displayName}解析",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.textPrimary,
+                                )
+                            }
+                            Text(
+                                text = state.message,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textSecondary,
+                            )
+                            LiquidGlassButton(
+                                onClick = onOpenYuanbaoLogin,
+                                accentTint = accent,
+                                height = 48.dp,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.LockOpen,
+                                    contentDescription = null,
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = "一键登录腾讯元宝并继续解析",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                    }
+                }
                 is ParseUiState.Error -> {
                     LiquidGlassCard(
                         modifier = Modifier.fillMaxWidth(),
@@ -529,7 +582,7 @@ private fun ParsedMediaResultCard(
 ) {
     val colors = LocalLucentColors.current
     val haptic = LocalHapticFeedback.current
-    val platformAccent = if (media.platform == MediaPlatform.XIAOHONGSHU) colors.accentRose else colors.accentCyan
+    val platformAccent = platformAccentColor(media.platform, colors)
     val qualities = media.effectiveQualityOptions
     val activeUrl = selectedQuality?.url?.takeIf { it.isNotBlank() } ?: media.videoUrl
 
@@ -1176,24 +1229,24 @@ private fun WelcomeGuideCard() {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(
-                text = "双平台无水印 · 丝滑入库",
+                text = "四大平台无水印 · 丝滑入库",
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.textPrimary,
             )
             GuideStepRow(
                 step = "01",
-                title = "复制抖音或小红书链接",
-                desc = "支持抖音短链、小红书 xhslink 与完整分享口令，也可在系统分享中直达琉璃",
+                title = "复制任意平台分享链接",
+                desc = "全面支持 抖音 · 小红书 · B站（b23.tv / BV号）· 微信视频号（sph 短链）",
             )
             GuideStepRow(
                 step = "02",
                 title = "自由选择清晰度档位",
-                desc = "自动识别 4K / 2K / 1080P / 720P 多档位无水印视频流、高清图集与实况",
+                desc = "自动识别 4K / 1080P / 720P / H.264 / H.265 多档位无水印视频、高清图集与实况",
             )
             GuideStepRow(
                 step = "03",
                 title = "一键直存系统相册",
-                desc = "原生写入 Movies/Lucent 与 Pictures/Lucent，解析记录支持按平台分类回顾",
+                desc = "原生写入 Movies/Lucent 与 Pictures/Lucent，解析记录支持按 4 大平台分类回顾",
             )
         }
     }
@@ -1233,4 +1286,14 @@ private fun GuideStepRow(step: String, title: String, desc: String) {
             )
         }
     }
+}
+
+internal fun platformAccentColor(
+    platform: MediaPlatform?,
+    colors: com.lienche.lucent.ui.theme.LucentColors,
+): Color = when (platform) {
+    MediaPlatform.XIAOHONGSHU -> colors.accentRose
+    MediaPlatform.BILIBILI -> Color(0xFFFB7299)
+    MediaPlatform.WECHAT_CHANNELS -> Color(0xFF2AD178)
+    else -> colors.accentCyan
 }
